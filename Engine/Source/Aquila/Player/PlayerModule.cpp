@@ -4,7 +4,7 @@
 #include "Aquila/Application/Window.h"
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/SharedConstants.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Platform/Filesystem/NativeFileSystem.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Platform/InputState.h"
@@ -61,7 +61,7 @@ void PlayerModule::on_attach(Application::EngineContext &engine) {
 		engine.request_close();
 		return;
 	}
-	Graphics::TextureLibrary::get()->finish_loading(engine.get_context());
+	Assets::AssetLibrary::get()->finish_loading();
 
 	SceneManagement::Entity camera = scene.find_game_camera();
 	if (camera.is_valid() && !camera.get_component<CameraComponent>().primary) {

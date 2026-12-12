@@ -1,5 +1,7 @@
 #include "Aquila/Graphics/Resources/MeshSource.h"
 
+#include "Aquila/Foundation/Text/StringUtils.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
 #include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 
 #include <charconv>
@@ -12,11 +14,18 @@ MeshSource MeshSource::procedural(std::string generator, MeshParams params) {
 		.generator = std::move(generator),
 		.params = std::move(params),
 		.path = {},
+		.mesh_index = std::nullopt,
 	};
 }
 
-MeshSource MeshSource::asset(std::string path) {
-	return { .kind = MeshSourceKind::Asset, .generator = {}, .params = {}, .path = std::move(path) };
+MeshSource MeshSource::asset(std::string path, Option<Uint32> mesh_index) {
+	return {
+		.kind = MeshSourceKind::Asset,
+		.generator = {},
+		.params = {},
+		.path = std::move(path),
+		.mesh_index = mesh_index,
+	};
 }
 
 Option<MeshSource> MeshSource::from_legacy_path(std::string_view path) {
@@ -58,29 +67,61 @@ Option<MeshSource> MeshSource::from_legacy_path(std::string_view path) {
 	return procedural(generator->id, std::move(params));
 }
 
-std::string MeshSource::key() const {
+Assets::AssetKey MeshSource::to_key() const {
 	switch (kind) {
 	case MeshSourceKind::Procedural: {
-		std::string out = "procedural:" + generator;
-		for (const auto &[name, value] : params) {
-			out += std::format(" {}={}", name, value);
+		std::string variant;
+		for (const auto &[name, value] : MeshGenerators::instance().resolve(generator, params).value_or(params)) {
+			variant += std::format("{}{}={}", variant.empty() ? "" : ";", name, value);
 		}
-		return out;
+		return { .type = std::string(PROCEDURAL_MESH_ASSET), .path = generator, .variant = std::move(variant) };
 	}
 	case MeshSourceKind::Asset:
-		return "asset:" + path;
+		if (mesh_index) {
+			return { .type = std::string(MODEL_PART_ASSET), .path = path, .variant = std::to_string(*mesh_index) };
+		}
+		return { .type = std::string(MESH_ASSET), .path = path, .variant = {} };
 	case MeshSourceKind::None:
 		break;
 	}
 	return {};
 }
 
+Option<MeshSource> MeshSource::from_key(const Assets::AssetKey &key) {
+	if (key.type == MESH_ASSET) {
+		return asset(key.path);
+	}
+	if (key.type == MODEL_PART_ASSET) {
+		Uint32 index = 0;
+		const char *end = key.variant.data() + key.variant.size();
+		if (key.variant.empty() || std::from_chars(key.variant.data(), end, index).ptr != end) {
+			return std::nullopt;
+		}
+		return asset(key.path, index);
+	}
+	if (key.type == PROCEDURAL_MESH_ASSET) {
+		MeshParams params;
+		for (const std::string &pair : Foundation::split(key.variant, ';')) {
+			const Usize equals = pair.find('=');
+			F32 value = 0.F;
+			if (equals != std::string::npos &&
+				std::from_chars(pair.data() + equals + 1, pair.data() + pair.size(), value).ec == std::errc{}) {
+				params[pair.substr(0, equals)] = value;
+			}
+		}
+		return procedural(key.path, std::move(params));
+	}
+	return std::nullopt;
+}
+
 std::string MeshSource::describe() const {
 	switch (kind) {
 	case MeshSourceKind::Procedural:
 		return generator;
-	case MeshSourceKind::Asset:
-		return std::filesystem::path(path).filename().string();
+	case MeshSourceKind::Asset: {
+		const std::string file = std::filesystem::path(path).filename().string();
+		return mesh_index ? std::format("{} #{}", file, *mesh_index) : file;
+	}
 	case MeshSourceKind::None:
 		break;
 	}

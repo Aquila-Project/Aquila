@@ -1,6 +1,8 @@
 #include "Aquila/Graphics/Material/Material.h"
 #include "Aquila/Graphics/Shader/ShaderProgram.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/MaterialFactory.h"
 #include "Aquila/GFX/GfxContext.h"
 #include "Aquila/Foundation/Math/Math.h"
 #include "Aquila/Foundation/SharedConstants.h"
@@ -112,6 +114,7 @@ Ref<Material> Material::create(GFX::GfxContext &ctx, Ref<GFX::GfxPipeline> pipel
 void Material::build_parameters(Shader::ShaderProgram &shader) {
 	using RBType = Shader::ShaderProgram::ReflectedBindingType;
 
+	m_emission_revision.reset();
 	m_layout = shader.m_descriptor_set_layout;
 	m_sets = {};
 	m_uniform_buffers = {};
@@ -181,7 +184,7 @@ void Material::build_parameters(Shader::ShaderProgram &shader) {
 
 	const MaterialData data = m_data;
 	apply(data);
-	m_texture_revision = TextureLibrary::get()->get_revision();
+	m_texture_revision = Assets::AssetLibrary::get()->get_revision();
 	mark_dirty();
 }
 
@@ -193,6 +196,7 @@ void Material::rebuild(Shader::ShaderProgram &shader, Ref<GFX::GfxPipeline> pipe
 
 void Material::register_parameter(std::string param_name, ParameterType type, Uint32 ubo_offset,
 								  Uint32 texture_binding) {
+	m_emission_revision.reset();
 	for (auto &p : m_parameters) {
 		if (p.name == param_name) {
 			p.type = type;
@@ -275,6 +279,7 @@ MaterialValue Material::get_value(const MaterialParameter &param) const {
 }
 
 void Material::set_value(const std::string &param_name, const MaterialValue &value) {
+	m_emission_revision.reset();
 	MaterialParameter *p = find_parameter(param_name);
 	if (p == nullptr) {
 		m_data.values[param_name] = value;
@@ -294,6 +299,15 @@ void Material::set_value(const std::string &param_name, const MaterialValue &val
 }
 
 Option<Vec3> Material::get_average_emission() const {
+	const Uint64 texture_revision = Assets::AssetLibrary::get()->get_revision();
+	if (m_emission_revision != texture_revision) {
+		m_emission = compute_average_emission();
+		m_emission_revision = texture_revision;
+	}
+	return m_emission;
+}
+
+Option<Vec3> Material::compute_average_emission() const {
 	bool declared = false;
 	Vec3 emission(1.F);
 	for (const MaterialParameter &p : m_parameters) {
@@ -319,9 +333,11 @@ Option<Vec3> Material::get_average_emission() const {
 		case ParameterType::Texture2D:
 			if (const auto *reference = std::get_if<TextureReference>(&value);
 				reference != nullptr && !reference->path.empty()) {
-				if (Option<Vec4> average = TextureLibrary::get()->get_average(reference->path, p.srgb)) {
-					emission *= Vec3(*average);
-				} else if (TextureLibrary::get()->is_loading(reference->path, p.srgb)) {
+				const Assets::AssetRef<TextureAsset> texture =
+					Assets::AssetLibrary::get()->load<TextureAsset>(texture_key(reference->path, p.srgb));
+				if (const Ref<TextureAsset> loaded = texture.get()) {
+					emission *= Vec3(loaded->average);
+				} else if (texture.is_loading()) {
 					emission = Vec3(0.F);
 				}
 			}
@@ -337,6 +353,7 @@ Option<Vec3> Material::get_average_emission() const {
 }
 
 void Material::apply(const MaterialData &data) {
+	m_emission_revision.reset();
 	m_data = data;
 	for (MaterialParameter &p : m_parameters) {
 		if (p.hidden) {
@@ -351,10 +368,12 @@ void Material::write_parameter(MaterialParameter &param, const MaterialValue &va
 	case ParameterType::Texture2D: {
 		const auto *reference = std::get_if<TextureReference>(&value);
 		const bool has_path = reference != nullptr && !reference->path.empty() && m_context != nullptr;
-		Ref<GFX::GfxTexture> texture =
-			has_path ? TextureLibrary::get()->load(*m_context, reference->path, param.srgb) : nullptr;
-		const bool loading = has_path && !texture && TextureLibrary::get()->is_loading(reference->path, param.srgb);
-		bind_texture(param, std::move(texture), loading);
+		const Assets::AssetRef<TextureAsset> texture = has_path
+			? Assets::AssetLibrary::get()->load<TextureAsset>(texture_key(reference->path, param.srgb),
+															  Foundation::JobPriority::Medium)
+			: Assets::AssetRef<TextureAsset>();
+		const Ref<TextureAsset> loaded = texture.get();
+		bind_texture(param, loaded ? loaded->texture : nullptr, texture.is_loading());
 		return;
 	}
 	case ParameterType::Float:
@@ -386,7 +405,7 @@ void Material::bind_texture(MaterialParameter &param, Ref<GFX::GfxTexture> textu
 		return;
 	}
 	const DefaultTexture fallback = loading ? loading_placeholder(param) : param.default_texture;
-	GFX::GfxTexture *raw = texture ? texture.get() : &TextureLibrary::get()->get_default(*m_context, fallback);
+	GFX::GfxTexture *raw = texture ? texture.get() : &MaterialFactory::get()->get_default_texture(*m_context, fallback);
 	param.value = texture;
 	m_textures[param.texture_binding] = BoundTexture{ .texture = raw, .owner = std::move(texture) };
 	mark_dirty();
@@ -486,7 +505,7 @@ Material &Material::set_texture(Uint32 binding, GFX::GfxTexture &tex) {
 }
 
 void Material::refresh_textures() {
-	const Uint64 revision = TextureLibrary::get()->get_revision();
+	const Uint64 revision = Assets::AssetLibrary::get()->get_revision();
 	if (revision == m_texture_revision) {
 		return;
 	}

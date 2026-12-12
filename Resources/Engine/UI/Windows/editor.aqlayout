@@ -1,3 +1,16 @@
+<Component name="LoadingRow">
+    <View class="loading-row">
+        <View class="loading-row-head">
+            <Image id="icon" class="loading-row-icon"/>
+            <Label id="name" class="loading-row-name"/>
+            <Label id="percent" class="loading-row-percent"/>
+        </View>
+        <ProgressBar id="bar" class="loading-bar"/>
+        <Label id="counts" class="loading-row-counts"/>
+        <Label id="current" class="loading-row-caption"/>
+    </View>
+</Component>
+
 <View id="root">
 
     <View id="topbar" class="topbar">
@@ -20,6 +33,12 @@
 
     <View id="hud-status" class="hud-status">
         <Label id="status-selection" class="status-selection">No selection</Label>
+        <View id="status-loading" class="status-loading hidden">
+            <Image class="status-loading-icon" src="Engine/UI/Icons/loader-circle.svg"/>
+            <Label id="status-loading-text" class="status-loading-text"/>
+            <ProgressBar id="status-loading-bar" class="status-loading-bar"/>
+            <Label id="status-loading-more" class="status-key hidden"/>
+        </View>
         <View class="status-spacer"/>
         <View class="status-item"><Label class="status-key">Objects</Label><Label id="stat-objects" class="status-value">0</Label></View>
         <View class="status-item"><Label class="status-key">Lights</Label><Label id="stat-lights" class="status-value">0</Label></View>
@@ -55,5 +74,27 @@
             <MenuItem command="devtools.widget_gallery" icon="Engine/UI/Icons/layers.svg"/>
         </Submenu>
     </PopupMenu>
+
+    <View id="loading-modal" class="loading-modal hidden" float-attach="root" float-element="left-top" float-parent="left-top" float-z="90">
+        <View class="loading-box">
+            <View class="loading-box-head">
+                <Image class="loading-box-icon" src="Engine/UI/Icons/loader-circle.svg"/>
+                <Label id="loading-title" class="loading-title"/>
+            </View>
+            <Label class="loading-row-caption">The editor is waiting for these to finish.</Label>
+            <View id="loading-rows" class="loading-rows"/>
+            <Label id="loading-more" class="loading-row-caption hidden"/>
+            <View id="loading-folder" class="loading-row hidden">
+                <Separator/>
+                <View class="loading-row-head">
+                    <Image class="loading-row-icon" src="Engine/UI/Icons/folder.svg"/>
+                    <Label id="loading-folder-name" class="loading-row-name"/>
+                    <Label id="loading-folder-count" class="loading-row-percent"/>
+                </View>
+                <ProgressBar id="loading-folder-bar" class="loading-bar"/>
+                <Label id="loading-folder-current" class="loading-row-caption"/>
+            </View>
+        </View>
+    </View>
 
 </View>

@@ -144,18 +144,26 @@ MaterialData material_from_json(const nlohmann::ordered_json &json) {
 	return data;
 }
 
+Option<MaterialData> parse_material_file(std::string_view text) {
+	const nlohmann::ordered_json json = nlohmann::ordered_json::parse(text, nullptr, false);
+	if (json.is_discarded() || !json.is_object()) {
+		return std::nullopt;
+	}
+	return material_from_json(json);
+}
+
 bool load_material_file(const std::string &path, MaterialData &out) {
 	const std::string text = Platform::Filesystem::VirtualFileSystem::get()->read_text_file(path);
 	if (text.empty()) {
 		AQUILA_LOG_WARNING("Material: can't read '{}'", path);
 		return false;
 	}
-	const nlohmann::ordered_json json = nlohmann::ordered_json::parse(text, nullptr, false);
-	if (json.is_discarded() || !json.is_object()) {
+	Option<MaterialData> data = parse_material_file(text);
+	if (!data) {
 		AQUILA_LOG_WARNING("Material: '{}' is not valid JSON", path);
 		return false;
 	}
-	out = material_from_json(json);
+	out = std::move(*data);
 	return true;
 }
 

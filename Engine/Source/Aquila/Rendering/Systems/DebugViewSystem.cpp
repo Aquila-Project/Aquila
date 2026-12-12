@@ -10,15 +10,9 @@
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/SceneFrameData.h"
-#include "Aquila/Scene/Components/MaterialComponent.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Visibility.h"
 
 namespace Aquila::Rendering {
 
-using namespace SceneManagement::Components;
 using namespace Graphics;
 using Aquila::Foundation::EnginePaths::shaders_dir;
 
@@ -95,25 +89,18 @@ void DebugViewSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		Vec4 color = Vec4(1.F);
 	};
 
-	auto &registry = ctx.scene->get_registry();
-	auto view = registry.view<TransformComponent, MeshComponent>();
+	const std::vector<MeshDraw> &meshes = ctx.frame_data->get_meshes();
 	std::vector<DrawCall> draw_calls;
-	draw_calls.reserve(view.size_hint());
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+	draw_calls.reserve(meshes.size());
+	for (const MeshDraw &draw : meshes) {
+		if (!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
-		auto &transform = view.get<TransformComponent>(entity);
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid()) {
-			continue;
-		}
-		const auto *material = registry.try_get<MaterialComponent>(entity);
 		draw_calls.push_back({
-			.gpu_mesh = get_or_upload_mesh(mesh.data),
-			.model = transform.get_world_matrix(),
-			.material_index = material != nullptr ? material->material_index : 0,
-			.color = material != nullptr ? Vec4(1.F) : Vec4(0.7F, 0.7F, 0.7F, 1.F),
+			.gpu_mesh = draw.gpu_mesh,
+			.model = draw.model,
+			.material_index = draw.material_index,
+			.color = draw.material ? Vec4(1.F) : Vec4(0.7F, 0.7F, 0.7F, 1.F),
 		});
 	}
 

@@ -41,6 +41,9 @@ class HierarchyPanel : public IEditorPanel {
 	void sync();
 	void set_tree_icons(Aquila::GFX::GfxTexture *collapsed, Aquila::GFX::GfxTexture *expanded);
 	void set_entity_icons(const EntityIcons &icons);
+	/// See HierarchyTreeView::set_asset_filter. Call it after build().
+	void
+	set_asset_filter(Delegate<bool(Aquila::SceneManagement::Entity, const Aquila::UI::Core::AssetPayload &)> filter);
 
   private:
 	void populate_tree();

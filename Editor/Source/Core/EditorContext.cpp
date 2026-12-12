@@ -71,6 +71,18 @@ Entity EditorContext::create_entity(Entity parent) {
 	return entity;
 }
 
+Entity EditorContext::add_to_scene(const std::string &path, Entity parent) {
+	const AssetType *type = asset_types.find_for_path(path);
+	if (type == nullptr || !type->add_to_scene) {
+		return {};
+	}
+	const Entity entity = type->add_to_scene(path, parent.is_valid() && parent.exists() ? parent : Entity{}, *this);
+	if (entity.is_valid()) {
+		selection.select(entity);
+	}
+	return entity;
+}
+
 void EditorContext::destroy_entity(Entity entity) {
 	if (!entity.is_valid() || !entity.exists()) {
 		return;

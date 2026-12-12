@@ -3,6 +3,8 @@
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/Text/StringUtils.h"
 #include "Aquila/Graphics/Material/MaterialData.h"
+#include "Aquila/Scene/ModelInstances.h"
+#include "Core/EditorContext.h"
 #include "Core/ScriptEditor.h"
 #include "UI/Inspector/Material/MaterialAssetContent.h"
 #include "UI/Inspector/Mesh/MeshAssetContent.h"
@@ -54,6 +56,10 @@ void add_builtin_asset_types(AssetTypes &types) {
 		.icon = "box",
 		.extensions = { ".gltf", ".glb", ".obj", ".fbx" },
 		.inspect = inspect_mesh_asset,
+		.add_to_scene =
+			[](const std::string &path, Aquila::SceneManagement::Entity parent, EditorContext &context) {
+				return Aquila::SceneManagement::place_model(context.engine().get_scene(), path, parent);
+			},
 	});
 	types.add({
 		.id = "material",

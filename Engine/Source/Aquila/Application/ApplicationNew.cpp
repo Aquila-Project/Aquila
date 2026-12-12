@@ -4,9 +4,9 @@
 #include "Aquila/Foundation/EnginePaths.h"
 #include "Aquila/Foundation/Math/Math.h"
 #include "Aquila/Foundation/Profiler.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
 #include "Aquila/Foundation/JobSystem.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Platform/Input.h"
 
@@ -123,8 +123,7 @@ Application::Application(const ApplicationSpec &spec) : m_spec(spec) {
 	Foundation::Profiler::Profiler::init();
 	Foundation::JobSystem::init();
 	Platform::Filesystem::VirtualFileSystem::init();
-	Graphics::MaterialAssets::init();
-	Graphics::TextureLibrary::init();
+	Assets::AssetLibrary::init();
 
 	m_window->set_event_callback([this](Platform::Events::Event &event) { route_window_event(event); });
 
@@ -160,8 +159,7 @@ Application::~Application() {
 	m_modules.clear();
 
 	Foundation::JobSystem::shutdown();
-	Graphics::TextureLibrary::shutdown();
-	Graphics::MaterialAssets::shutdown();
+	Assets::AssetLibrary::shutdown();
 	Platform::Filesystem::VirtualFileSystem::shutdown();
 	Foundation::Profiler::Profiler::shutdown();
 	Graphics::MaterialFactory::shutdown();
@@ -295,8 +293,8 @@ void Application::poll_shader_hot_reload() {
 	m_next_hot_reload_check = current + K_HOT_RELOAD_INTERVAL;
 	auto *hot_reload = Graphics::Shader::ShaderHotReload::get();
 	hot_reload->tick();
-	if (hot_reload->is_enabled() && Graphics::TextureLibrary::get()->poll_changes(*m_ctx)) {
-		Foundation::FrameScheduler::get()->request_frame();
+	if (hot_reload->is_enabled()) {
+		Assets::AssetLibrary::get()->poll_changes();
 	}
 }
 
@@ -376,6 +374,7 @@ void Application::init_rendering(Uint32 width, Uint32 height) {
 									std::make_shared<NativeFileSystem>(Platform::Filesystem::path_executable_dir()));
 
 	m_ctx = GFX::GfxContext::create(*get_window().get_native_window());
+	m_asset_types = Graphics::add_graphics_asset_types(*Assets::AssetLibrary::get(), m_ctx.get());
 
 	m_swapchain = m_ctx->create_swapchain({
 		.width = width,
@@ -566,7 +565,7 @@ void Application::render_one_secondary_window(RenderWindow &rw) {
 }
 
 void Application::run_pre_render(F32 delta_time) {
-	Graphics::TextureLibrary::get()->update(*m_ctx);
+	Assets::AssetLibrary::get()->update();
 	on_pre_render(delta_time);
 	for (auto &module : m_modules) {
 		module->on_pre_render(delta_time);

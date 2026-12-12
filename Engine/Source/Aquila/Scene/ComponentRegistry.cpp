@@ -2,8 +2,9 @@
 
 #include "Aquila/Foundation/Math/Math.h"
 #include "Aquila/Foundation/Photometry.h"
+#include "Aquila/Foundation/Text/StringUtils.h"
 #include "Aquila/Graphics/Material/Material.h"
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Scene/Components/CameraComponent.h"
 #include "Aquila/Scene/Components/FogComponent.h"
 #include "Aquila/Scene/Components/FullscreenEffectComponent.h"
@@ -11,9 +12,11 @@
 #include "Aquila/Scene/Components/MaterialComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
 #include "Aquila/Scene/Components/MetadataComponent.h"
+#include "Aquila/Scene/Components/ModelComponent.h"
 #include "Aquila/Scene/Components/SceneNodeComponent.h"
 #include "Aquila/Scene/Components/SkyLightComponent.h"
 #include "Aquila/Scene/Components/TransformComponent.h"
+#include "Aquila/Scene/Components/UnpackedModelComponent.h"
 
 namespace Aquila::SceneManagement {
 
@@ -127,6 +130,43 @@ void register_builtin_components(ComponentRegistry &registry) {
 																			 : node.parent.get_name();
 				   })
 		.read_only("Children", [](const SceneNodeComponent &node) { return std::to_string(node.children.size()); });
+
+	registry.register_component<UnpackedModelComponent>("Unpacked Model", false)
+		.read_only("File", [](const UnpackedModelComponent &model) { return model.path; });
+
+	registry.register_component<ModelComponent>("Model")
+		.property(
+			"File", [](const ModelComponent &model) { return model.get_path(); },
+			[](ModelComponent &model, const std::string &path) {
+				if (path != model.get_path()) {
+					model.set_path(path);
+				}
+			},
+			PropertyHints{ .asset_type = "model" })
+		.property("Cast Shadows", &ModelComponent::cast_shadows)
+		.property("Receive Shadows", &ModelComponent::receive_shadows)
+		.read_only("Parts",
+				   [](const ModelComponent &model) {
+					   const Ref<Graphics::Resources::Model> loaded = model.model.get();
+					   return loaded ? Foundation::with_separators(loaded->instances.size()) : std::string("-");
+				   })
+		.read_only("Materials",
+				   [](const ModelComponent &model) {
+					   const Ref<Graphics::Resources::Model> loaded = model.model.get();
+					   return loaded ? Foundation::with_separators(loaded->materials.size()) : std::string("-");
+				   })
+		.read_only("Triangles", [](const ModelComponent &model) {
+			const Ref<Graphics::Resources::Model> loaded = model.model.get();
+			if (!loaded) {
+				return std::string("-");
+			}
+			Uint64 triangles = 0;
+			for (const Graphics::Resources::ModelInstance &instance : loaded->instances) {
+				const Graphics::Resources::Mesh &mesh = *loaded->parts[instance.part].mesh;
+				triangles += (mesh.has_index_buffer() ? mesh.get_index_count() : mesh.get_vertex_count()) / 3;
+			}
+			return Foundation::with_separators(triangles);
+		});
 
 	registry.register_component<CameraComponent>("Camera")
 		.property("FOV", &CameraComponent::fov,
@@ -332,19 +372,20 @@ void register_builtin_components(ComponentRegistry &registry) {
 		.property(
 			"Model",
 			[](const MeshComponent &mesh) {
-				using Graphics::Resources::MeshSourceKind;
-				const bool is_model = mesh.data && mesh.data->get_source().kind == MeshSourceKind::Asset;
-				return is_model ? mesh.data->get_source().path : std::string();
+				const Graphics::Resources::MeshSource source = mesh.get_source();
+				return source.kind == Graphics::Resources::MeshSourceKind::Asset ? source.path : std::string();
 			},
 			[](MeshComponent &mesh, const std::string &path) {
 				if (path.empty()) {
-					mesh.set_mesh(nullptr);
+					mesh.set_mesh({});
 					return;
 				}
-				if (Ref<Graphics::Resources::Mesh> model = Graphics::Resources::MeshLibrary::instance().load(
-						Graphics::Resources::MeshSource::asset(path))) {
-					mesh.set_mesh(model);
+				const Graphics::Resources::MeshSource current = mesh.get_source();
+				if (current.kind == Graphics::Resources::MeshSourceKind::Asset && current.path == path) {
+					return;
 				}
+				mesh.set_mesh(Assets::AssetLibrary::get()->load<Graphics::Resources::Mesh>(
+					Graphics::Resources::MeshSource::asset(path).to_key()));
 			},
 			PropertyHints{ .asset_type = "model" })
 		.property("Cast Shadows", &MeshComponent::cast_shadows)

@@ -1,23 +1,17 @@
 #include "Aquila/Rendering/Systems/GeometrySystem.h"
-#include "Aquila/Scene/Visibility.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/MeshPushConstants.h"
 #include "Aquila/Rendering/SceneFrameData.h"
 #include "Aquila/GFX/GfxContext.h"
 #include "Aquila/GFX/GfxCommandList.h"
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
+#include "Aquila/Graphics/Material/Material.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
-#include "Aquila/Scene/Components/MaterialComponent.h"
-#include "Aquila/Scene/DefaultScenes.h"
 #include "Aquila/Foundation/Color.h"
 #include "Aquila/Foundation/FrameScheduler.h"
 
 namespace Aquila::Rendering {
 
-using namespace SceneManagement::Components;
 using namespace Graphics;
 
 void GeometrySystem::on_init(GFX::GfxContext &ctx) {
@@ -28,9 +22,6 @@ void GeometrySystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 	if (ctx.settings != nullptr && ctx.settings->debug_view != DebugView::Lit) {
 		return;
 	}
-	auto &registry = ctx.scene->get_registry();
-	auto view = registry.view<TransformComponent, MeshComponent>();
-
 	struct DrawCall {
 		Ref<GFX::GfxMesh> gpu_mesh;
 		Mat4 model;
@@ -46,35 +37,24 @@ void GeometrySystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 	std::unordered_map<Material *, Batch> batches;
 	bool animated = false;
 
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		const Ref<Material> &material = draw.material;
+		if (!material || material->get_domain() == Shader::ShaderDomain::Fullscreen ||
+			material->get_blend_mode() == BlendMode::Transparent) {
 			continue;
 		}
-		auto &transform = view.get<TransformComponent>(entity);
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid()) {
-			continue;
-		}
-
-		auto *mat = registry.try_get<MaterialComponent>(entity);
-		if (mat == nullptr) {
-			continue;
-		}
-		SceneManagement::ensure_material(*mat, *m_ctx);
-		if (!mat->material || mat->material->get_domain() == Shader::ShaderDomain::Fullscreen ||
-			mat->material->get_blend_mode() == BlendMode::Transparent) {
+		animated = animated || material->uses_time();
+		if (!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
 
-		animated = animated || mat->material->uses_time();
-		Batch &batch = batches[mat->material.get()];
-		batch.material = mat->material;
-		batch.alpha_cutoff =
-			mat->material->get_blend_mode() == BlendMode::Masked ? mat->material->get_data().alpha_cutoff : -1.F;
-		batch.draws.push_back({ .gpu_mesh = get_or_upload_mesh(mesh.data),
-								.model = transform.get_world_matrix(),
-								.material_index = mat->material_index,
-								.receives_shadows = static_cast<Uint32>(mesh.receive_shadows) });
+		Batch &batch = batches[material.get()];
+		batch.material = material;
+		batch.alpha_cutoff = material->get_blend_mode() == BlendMode::Masked ? material->get_data().alpha_cutoff : -1.F;
+		batch.draws.push_back({ .gpu_mesh = draw.gpu_mesh,
+								.model = draw.model,
+								.material_index = draw.material_index,
+								.receives_shadows = static_cast<Uint32>(draw.receive_shadows) });
 	}
 
 	if (animated) {

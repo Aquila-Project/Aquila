@@ -1,6 +1,7 @@
 #include "UI/Inspector/Mesh/MeshContent.h"
 
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Resources/Mesh.h"
 #include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
 #include "Aquila/UI/Widgets/Dropdown.h"
@@ -12,7 +13,6 @@
 namespace Editor {
 
 using Aquila::Graphics::Resources::MeshGenerators;
-using Aquila::Graphics::Resources::MeshLibrary;
 using Aquila::Graphics::Resources::MeshSource;
 using Aquila::Graphics::Resources::MeshSourceKind;
 using Aquila::SceneManagement::Entity;
@@ -73,7 +73,7 @@ void MeshContent::sync() {
 	if (mesh == nullptr || m_primitive == nullptr) {
 		return;
 	}
-	const MeshSource source = mesh->is_valid() ? mesh->data->get_source() : MeshSource{};
+	const MeshSource source = mesh->get_source();
 
 	m_primitive->clear_selection();
 	if (source.kind == MeshSourceKind::Procedural) {
@@ -121,11 +121,12 @@ void MeshContent::set_source(const MeshSource &source) {
 	if (mesh == nullptr) {
 		return;
 	}
-	Ref<Aquila::Graphics::Resources::Mesh> loaded = MeshLibrary::instance().load(source);
-	if (loaded == nullptr) {
+	Aquila::Assets::AssetRef<Aquila::Graphics::Resources::Mesh> loaded =
+		Aquila::Assets::AssetLibrary::get()->load_now<Aquila::Graphics::Resources::Mesh>(source.to_key());
+	if (!loaded.is_ready()) {
 		return;
 	}
-	mesh->set_mesh(loaded);
+	mesh->set_mesh(std::move(loaded));
 	sync();
 	if (notify_edited) {
 		notify_edited();
@@ -137,7 +138,7 @@ void MeshContent::update_stats() {
 	if (mesh == nullptr || m_stats == nullptr) {
 		return;
 	}
-	m_stats->show(mesh->is_valid() ? mesh->data.get() : nullptr);
+	m_stats->show(mesh->mesh.get().get());
 }
 
 }

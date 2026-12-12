@@ -11,9 +11,10 @@
 #include "Aquila/GFX/GfxPipeline.h"
 #include "Aquila/GFX/GfxRenderpass.h"
 #include "Aquila/Graphics/Material/Material.h"
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Material/MaterialFactory.h"
+#include "Aquila/Graphics/Resources/Mesh.h"
 #include "Aquila/Graphics/SurfaceData.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/FrameData.h"
@@ -118,7 +119,10 @@ void MaterialPreview::create_resources() {
 	m_created = true;
 	const Graphics::Resources::MeshParams params{ { "radius", 1.F }, { "segments", 64.F }, { "rings", 32.F } };
 	Ref<Graphics::Resources::Mesh> mesh =
-		Graphics::Resources::MeshLibrary::instance().load(Graphics::Resources::MeshSource::procedural("sphere", params));
+		Assets::AssetLibrary::get()
+			->load_now<Graphics::Resources::Mesh>(
+				Graphics::Resources::MeshSource::procedural("sphere", params).to_key())
+			.get();
 	if (!mesh) {
 		return;
 	}
@@ -199,7 +203,8 @@ void MaterialPreview::create_resources() {
 		return;
 	}
 
-	GFX::GfxTexture &blank = Graphics::TextureLibrary::get()->get_default(m_ctx, Graphics::DefaultTexture::White);
+	GFX::GfxTexture &blank =
+		Graphics::MaterialFactory::get()->get_default_texture(m_ctx, Graphics::DefaultTexture::White);
 	m_scene_set = m_ctx.allocate_descriptor_set(SceneFrameData::get()->get_layout());
 	m_scene_set->set_buffer(0, *frame_buffer)
 		.set_buffer(1, *light_buffer)

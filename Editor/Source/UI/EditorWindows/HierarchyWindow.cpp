@@ -34,8 +34,16 @@ void HierarchyWindow::define_behaviour() {
 			context().selection.select(entity);
 		}
 	});
+	m_panel->set_asset_filter([this](Entity entity, const Aquila::UI::Core::AssetPayload &asset) {
+		if (asset.asset_type == "script") {
+			return entity.is_valid();
+		}
+		const AssetType *type = context().asset_types.find(asset.asset_type);
+		return type != nullptr && static_cast<bool>(type->add_to_scene);
+	});
 	m_panel->on_asset_dropped.connect([this](Entity entity, const Aquila::UI::Core::AssetPayload &asset) {
 		if (asset.asset_type != "script") {
+			context().add_to_scene(asset.asset_path, entity);
 			return;
 		}
 		entity.get_or_emplace<Aquila::SceneManagement::Components::ScriptComponent>().path = asset.asset_path;

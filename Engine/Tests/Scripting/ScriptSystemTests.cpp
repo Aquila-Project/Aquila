@@ -1,7 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 #include "Aquila/Platform/Filesystem/NativeFileSystem.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Platform/InputState.h"
@@ -1563,14 +1563,15 @@ TEST_SUITE("Scene.raycast") {
 		)");
 		Scene scene("Test");
 		EntityManager &entities = *scene.get_entity_manager();
-		const auto cube =
-			Graphics::Resources::MeshLibrary::instance().load(Graphics::Resources::MeshSource::procedural("cube"));
-		REQUIRE(cube != nullptr);
+		const auto cube = std::make_shared<Graphics::Resources::Mesh>("cube");
+		cube->set_data(*Graphics::Resources::MeshGenerators::instance().generate(
+			Graphics::Resources::MeshSource::procedural("cube")));
 		auto crate = [&](const char *name, Vec3 position) {
 			Entity entity = entities.create_entity(name);
 			entity.get_component<MetadataComponent>().set_name(name);
 			entity.get_component<TransformComponent>().set_local_position(position);
-			entity.add_component<MeshComponent>().set_mesh(cube);
+			entity.add_component<MeshComponent>().set_mesh(
+				Assets::AssetRef<Graphics::Resources::Mesh>::from_value(cube));
 			return entity;
 		};
 		Entity near = crate("Crate", Vec3(0.F, 0.F, 10.F));

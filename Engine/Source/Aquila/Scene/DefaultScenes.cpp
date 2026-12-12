@@ -5,8 +5,9 @@
 #include "Aquila/Foundation/Math/Math.h"
 #include "Aquila/Foundation/SharedConstants.h"
 #include "Aquila/GFX/GfxContext.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/MaterialFactory.h"
 #include "Aquila/Scene/Components/CameraComponent.h"
 #include "Aquila/Scene/Components/FogComponent.h"
 #include "Aquila/Scene/Components/LightComponent.h"
@@ -21,20 +22,25 @@ namespace Aquila::SceneManagement {
 using namespace Aquila::SceneManagement::Components;
 
 Ref<Graphics::Material> make_default_material(GFX::GfxContext &ctx) {
-	return Graphics::MaterialAssets::get()->create(ctx, Graphics::MaterialData{});
+	return Graphics::MaterialFactory::get()->create_with_fallback(ctx, Graphics::MaterialData{});
 }
 
 void ensure_material(MaterialComponent &component, GFX::GfxContext &ctx) {
-	if (component.uses_asset()) {
-		Ref<Graphics::Material> shared = Graphics::MaterialAssets::get()->load(ctx, component.asset);
-		if (shared != component.material) {
-			component.material = std::move(shared);
+	if (!component.uses_asset()) {
+		if (!component.material || !component.material->get_asset_path().empty()) {
+			component.material = Graphics::MaterialFactory::get()->create_with_fallback(ctx, component.embedded);
 		}
 		return;
 	}
-	if (!component.material || !component.material->get_asset_path().empty()) {
-		component.material = Graphics::MaterialAssets::get()->create(ctx, component.embedded);
+	const Assets::AssetRef<Graphics::Material> asset =
+		Assets::AssetLibrary::get()->load<Graphics::Material>(Graphics::material_key(component.asset));
+	if (asset.has_failed()) {
+		if (!component.material || !component.material->get_asset_path().empty()) {
+			component.material = make_default_material(ctx);
+		}
+		return;
 	}
+	component.material = asset.get();
 }
 
 void create_missing_materials(Scene &scene, GFX::GfxContext &ctx) {
@@ -62,8 +68,9 @@ void populate_demo_scene(Scene &scene, GFX::GfxContext &ctx, F32 aspect_ratio) {
 	auto *em = scene.get_entity_manager();
 	spawn_default_camera(scene, aspect_ratio);
 
-	const Ref<Graphics::Resources::Mesh> cube =
-		Graphics::Resources::MeshLibrary::instance().load(Graphics::Resources::MeshSource::procedural("cube"));
+	const Assets::AssetRef<Graphics::Resources::Mesh> cube =
+		Assets::AssetLibrary::get()->load<Graphics::Resources::Mesh>(
+			Graphics::Resources::MeshSource::procedural("cube").to_key());
 
 	auto add_cube = [&](const char *name, Vec3 pos) {
 		auto entity = em->create_entity(name);

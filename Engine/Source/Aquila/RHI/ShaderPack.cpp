@@ -1,6 +1,8 @@
 #include "Aquila/RHI/ShaderPack.h"
 #include "Aquila/Foundation/EnginePaths.h"
 #include "Aquila/Foundation/Macros.h"
+#include "Aquila/Foundation/Serialization/BinaryReader.h"
+#include "Aquila/Foundation/Serialization/BinaryWriter.h"
 
 namespace Aquila::RHI {
 
@@ -8,61 +10,6 @@ namespace {
 
 constexpr Uint32 K_MAGIC = 0x50535141;
 constexpr Uint32 K_VERSION = 1;
-
-class Writer {
-  public:
-	void u32(Uint32 value) {
-		const auto *bytes = reinterpret_cast<const char *>(&value);
-		m_data.insert(m_data.end(), bytes, bytes + sizeof(value));
-	}
-
-	void bytes(const void *data, Usize size) {
-		const auto *begin = static_cast<const char *>(data);
-		m_data.insert(m_data.end(), begin, begin + size);
-	}
-
-	void string(std::string_view text) {
-		u32(static_cast<Uint32>(text.size()));
-		bytes(text.data(), text.size());
-	}
-
-	[[nodiscard]] const std::vector<char> &data() const { return m_data; }
-
-  private:
-	std::vector<char> m_data;
-};
-
-class Reader {
-  public:
-	explicit Reader(std::span<const char> data) : m_data(data) {}
-
-	bool u32(Uint32 &out) { return bytes(&out, sizeof(out)); }
-
-	bool bytes(void *out, Usize size) {
-		if (size > m_data.size() - m_offset) {
-			return false;
-		}
-		std::memcpy(out, m_data.data() + m_offset, size);
-		m_offset += size;
-		return true;
-	}
-
-	bool string(std::string &out) {
-		Uint32 size = 0;
-		if (!u32(size) || size > m_data.size() - m_offset) {
-			return false;
-		}
-		out.assign(m_data.data() + m_offset, size);
-		m_offset += size;
-		return true;
-	}
-
-	[[nodiscard]] Usize remaining() const { return m_data.size() - m_offset; }
-
-  private:
-	std::span<const char> m_data;
-	Usize m_offset = 0;
-};
 
 struct Packs {
 	ShaderPack engine;
@@ -111,7 +58,7 @@ const ShaderPackEntry *ShaderPack::find(std::string_view key) const {
 }
 
 bool ShaderPack::save(const std::string &path, std::string &error) const {
-	Writer writer;
+	Foundation::BinaryWriter writer;
 	writer.u32(K_MAGIC);
 	writer.u32(K_VERSION);
 	writer.u32(static_cast<Uint32>(m_entries.size()));
@@ -130,7 +77,8 @@ bool ShaderPack::save(const std::string &path, std::string &error) const {
 	std::error_code ec;
 	std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
 	std::ofstream file(path, std::ios::binary | std::ios::trunc);
-	file.write(writer.data().data(), static_cast<std::streamsize>(writer.data().size()));
+	file.write(reinterpret_cast<const char *>(writer.data().data()),
+			   static_cast<std::streamsize>(writer.data().size()));
 	if (!file) {
 		error = "Can't write the shader pack '" + path + "'";
 		return false;
@@ -145,9 +93,9 @@ bool ShaderPack::load(const std::string &path, std::string &error) {
 		error = "Can't open the shader pack '" + path + "'";
 		return false;
 	}
-	const std::vector<char> data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
+	const std::vector<Uint8> data{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
 
-	Reader reader(data);
+	Foundation::BinaryReader reader(data);
 	Uint32 magic = 0;
 	Uint32 version = 0;
 	Uint32 count = 0;

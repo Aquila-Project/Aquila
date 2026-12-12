@@ -19,3 +19,4 @@ leak:test_vfs
 leak:scene_dir
 leak:write_script
 leak:LLVMFuzzerInitialize
+leak:test_asset_library

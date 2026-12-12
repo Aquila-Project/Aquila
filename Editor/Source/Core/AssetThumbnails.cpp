@@ -5,9 +5,10 @@
 #include "Aquila/Foundation/PrimitiveTypes.h"
 #include "Aquila/Foundation/Text/StringUtils.h"
 #include "Aquila/GFX/GfxContext.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/Material.h"
 #include "Aquila/Graphics/Texture/MipChain.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
 #include "Aquila/Graphics/Texture/TextureLoader.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Rendering/MaterialPreview.h"
@@ -17,6 +18,7 @@
 
 namespace Editor {
 
+using Aquila::Assets::AssetLibrary;
 using Aquila::Platform::Filesystem::VirtualFileSystem;
 
 namespace {
@@ -44,22 +46,23 @@ AssetThumbnails::AssetThumbnails(Aquila::GFX::GfxContext &gfx, Aquila::UI::Core:
 								 const AssetTypes &types)
 	: m_gfx(gfx), m_textures(textures), m_types(types),
 	  m_preview(std::make_unique<Aquila::Rendering::MaterialPreview>(gfx, K_MATERIAL_SIZE)) {
-	m_material_connection =
-		Aquila::Graphics::MaterialAssets::get()->on_changed.connect([this](const std::string &path) {
-			if (m_materials.contains(path)) {
-				queue(path, K_EDIT_DELAY);
-			}
-		});
-	m_texture_connection = Aquila::Graphics::TextureLibrary::get()->on_reloaded.connect(
-		[this](const std::string &path) { on_texture_reloaded(path); });
-	m_loaded_connection = Aquila::Graphics::TextureLibrary::get()->on_loaded.connect(
-		[this](const std::string &path) { on_texture_loaded(path); });
+	m_ready_connection = AssetLibrary::get()->on_ready.connect([this](const Aquila::Assets::AssetKey &key) {
+		if (key.type == Aquila::Graphics::TEXTURE_ASSET) {
+			on_texture_loaded(key.path);
+		}
+	});
+	m_changed_connection = AssetLibrary::get()->on_changed.connect([this](const Aquila::Assets::AssetKey &key) {
+		if (key.type == Aquila::Graphics::TEXTURE_ASSET) {
+			on_texture_reloaded(key.path);
+		} else if (key.type == Aquila::Graphics::MATERIAL_ASSET && m_materials.contains(key.path)) {
+			queue(key.path, K_EDIT_DELAY);
+		}
+	});
 }
 
 AssetThumbnails::~AssetThumbnails() {
-	Aquila::Graphics::MaterialAssets::get()->on_changed.disconnect(m_material_connection);
-	Aquila::Graphics::TextureLibrary::get()->on_reloaded.disconnect(m_texture_connection);
-	Aquila::Graphics::TextureLibrary::get()->on_loaded.disconnect(m_loaded_connection);
+	AssetLibrary::get()->on_ready.disconnect(m_ready_connection);
+	AssetLibrary::get()->on_changed.disconnect(m_changed_connection);
 }
 
 Aquila::GFX::GfxTexture *AssetThumbnails::get(const std::string &path) {
@@ -194,7 +197,8 @@ void AssetThumbnails::render(const std::string &path) {
 	if (found == m_materials.end() || !VirtualFileSystem::get()->exists(path)) {
 		return;
 	}
-	Ref<Aquila::Graphics::Material> material = Aquila::Graphics::MaterialAssets::get()->load(m_gfx, path);
+	Ref<Aquila::Graphics::Material> material =
+		AssetLibrary::get()->load_now<Aquila::Graphics::Material>(Aquila::Graphics::material_key(path)).get();
 	if (!material) {
 		return;
 	}
@@ -209,7 +213,8 @@ void AssetThumbnails::render(const std::string &path) {
 
 void AssetThumbnails::on_texture_loaded(const std::string &path) {
 	for (const auto &[material_path, texture] : m_materials) {
-		Ref<Aquila::Graphics::Material> material = Aquila::Graphics::MaterialAssets::get()->load(m_gfx, material_path);
+		Ref<Aquila::Graphics::Material> material =
+			AssetLibrary::get()->load<Aquila::Graphics::Material>(Aquila::Graphics::material_key(material_path)).get();
 		if (material && uses_texture(material->get_data(), path)) {
 			queue(material_path, K_EDIT_DELAY);
 		}

@@ -3,7 +3,9 @@
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/GFX/GfxCommandList.h"
 #include "Aquila/GFX/GfxContext.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/Material.h"
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
 #include "Aquila/Rendering/FrameContext.h"
@@ -40,7 +42,7 @@ void FullscreenEffectSystem::add_passes(RG::RenderGraph &graph, FrameContext &ct
 	std::set<const Material *> used;
 
 	for (const FullscreenEffectComponent *effect : effects) {
-		Ref<Material> material = MaterialAssets::get()->load(*m_ctx, effect->material);
+		Ref<Material> material = Assets::AssetLibrary::get()->load<Material>(material_key(effect->material)).get();
 		if (!material || material->get_domain() != Shader::ShaderDomain::Fullscreen || used.contains(material.get())) {
 			continue;
 		}

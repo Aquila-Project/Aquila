@@ -59,6 +59,8 @@ struct MaterialData {
 /// Missing keys keep their defaults. Numbers come back as F32, Material::apply converts them to the parameter type.
 [[nodiscard]] MaterialData material_from_json(const nlohmann::ordered_json &json);
 
+/// An .aqmat file's text to its data. Nullopt when it isn't a JSON object. Any thread.
+[[nodiscard]] Option<MaterialData> parse_material_file(std::string_view text);
 /// `path` is a VFS path. Both log what went wrong.
 bool load_material_file(const std::string &path, MaterialData &out);
 bool save_material_file(const std::string &path, const MaterialData &data);

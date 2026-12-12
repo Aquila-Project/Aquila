@@ -7,10 +7,18 @@ namespace Aquila::GFX {
 
 class GfxContext;
 
+struct GfxMeshData {
+	std::span<const RHI::Vertex> vertices;
+	std::span<const Uint32> indices;
+};
+
 class GfxMesh {
   public:
 	/// Uploads to GPU only buffers right away and blocks until it's done.
 	static Ref<GfxMesh> create(GfxContext &ctx, std::span<const RHI::Vertex> vertices, std::span<const Uint32> indices);
+	/// create() for many meshes: one staging buffer and one submit for all of them, so a model with hundreds of parts
+	/// doesn't wait for the GPU hundreds of times. In the same order as `meshes`.
+	static std::vector<Ref<GfxMesh>> create_many(GfxContext &ctx, std::span<const GfxMeshData> meshes);
 
 	AQUILA_NONCOPYABLE(GfxMesh);
 	AQUILA_NONMOVEABLE(GfxMesh);

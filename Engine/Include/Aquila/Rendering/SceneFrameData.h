@@ -6,6 +6,8 @@
 #include "Aquila/GFX/GfxTexture.h"
 #include "Aquila/GFX/GfxDescriptorSet.h"
 #include "Aquila/Rendering/LightData.h"
+#include "Aquila/Rendering/GpuMeshCache.h"
+#include "Aquila/Rendering/MeshDraw.h"
 #include "Aquila/Rendering/RenderView.h"
 
 namespace Aquila::GFX {
@@ -34,7 +36,8 @@ class SceneFrameData : public Foundation::Singleton<SceneFrameData> {
   public:
 	SceneFrameData(GFX::GfxContext &ctx, Uint32 width, Uint32 height);
 
-	/// Fills `frame_slot`'s buffers. Also sets MaterialComponent::material_index on every material.
+	/// Fills `frame_slot`'s buffers and collects get_meshes(). Also sets MaterialComponent::material_index on every
+	/// material.
 	/// `exposure` is the pixel value per nit lit shaders multiply their output by (AutoExposure::begin_frame).
 	///
 	/// Glowing meshes light the scene too: every visible mesh whose Lit material has `emit_light` and some emission
@@ -45,6 +48,12 @@ class SceneFrameData : public Foundation::Singleton<SceneFrameData> {
 				F32 exposure, bool shadows_allowed = true);
 
 	void on_resize(Uint32 width, Uint32 height);
+
+	/// Every visible mesh, in no particular order, as of the last update(). Systems draw from this instead of the
+	/// scene. Not culled: emissive lights and shadows need meshes outside the camera's view.
+	[[nodiscard]] const std::vector<MeshDraw> &get_meshes() const { return m_meshes; }
+	/// For systems that draw meshes outside get_meshes() (the outline), so they share the same GPU copies.
+	[[nodiscard]] GpuMeshCache &get_gpu_meshes() { return m_gpu_meshes; }
 
 	[[nodiscard]] GFX::GfxDescriptorSet &get_descriptor_set(Uint32 frame_slot) const;
 	[[nodiscard]] GFX::GfxDescriptorSetLayout &get_layout() const { return *m_layout; }
@@ -130,6 +139,9 @@ class SceneFrameData : public Foundation::Singleton<SceneFrameData> {
 	Ref<GFX::GfxTexture> m_reflection_cube;
 
 	bool m_shadows_enabled = false;
+
+	std::vector<MeshDraw> m_meshes;
+	GpuMeshCache m_gpu_meshes;
 
 	std::array<Ref<GFX::GfxDescriptorSet>, SharedConstants::MAX_FRAMES_IN_FLIGHT> m_sets;
 };

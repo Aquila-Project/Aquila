@@ -179,6 +179,8 @@ void RenderPipeline::build_frame_context(SceneManagement::Scene &scene, F32 delt
 	out.view = primary.view;
 	out.projection = primary.projection;
 	out.view_projection = primary.projection * primary.view;
+	out.camera_frustum =
+		primary.valid ? Math::Geometry::Frustum::Frustum(out.view_projection) : Math::Geometry::Frustum::Frustum();
 }
 
 void RenderPipeline::rebuild_targets() {

@@ -29,18 +29,8 @@ struct SceneStatistics {
 
 class StatisticsCollector {
   public:
+	/// Vertices are MeshSurface::positions, measured when the mesh was made, so this is cheap every frame.
 	[[nodiscard]] SceneStatistics collect(Scene &scene, Entity selected);
-
-  private:
-	struct CachedMesh {
-		Uint32 vertex_count = 0;
-		Uint32 index_count = 0;
-		GeometryStatistics counts;
-	};
-
-	[[nodiscard]] GeometryStatistics geometry_of(const Graphics::Resources::Mesh &mesh);
-
-	std::unordered_map<const Graphics::Resources::Mesh *, CachedMesh> m_cache;
 };
 
 } // namespace Aquila::SceneManagement

@@ -4,6 +4,8 @@
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
 #include "Aquila/GFX/GfxContext.h"
 #include "Aquila/Foundation/Macros.h"
+#include "Aquila/Foundation/Serialization/BinaryReader.h"
+#include "Aquila/Foundation/Serialization/BinaryWriter.h"
 #include <slang/slang.h>
 
 namespace Aquila::Graphics::Shader {
@@ -390,71 +392,12 @@ bool ShaderProgram::reflect_into(Ref<GFX::GfxDescriptorSetLayout> &out_layout) {
 
 namespace {
 
-class MetadataWriter {
-  public:
-	void u8(Uint8 value) { m_data.push_back(value); }
-
-	void u32(Uint32 value) {
-		for (Uint32 i = 0; i < 4; ++i) {
-			m_data.push_back(static_cast<Uint8>(value >> (i * 8)));
-		}
-	}
-
-	void string(std::string_view text) {
-		u32(static_cast<Uint32>(text.size()));
-		m_data.insert(m_data.end(), text.begin(), text.end());
-	}
-
-	std::vector<Uint8> take() { return std::move(m_data); }
-
-  private:
-	std::vector<Uint8> m_data;
-};
-
-class MetadataReader {
-  public:
-	explicit MetadataReader(std::span<const Uint8> data) : m_data(data) {}
-
-	bool u8(Uint8 &out) {
-		if (m_offset >= m_data.size()) {
-			return false;
-		}
-		out = m_data[m_offset++];
-		return true;
-	}
-
-	bool u32(Uint32 &out) {
-		if (m_data.size() - m_offset < 4) {
-			return false;
-		}
-		out = 0;
-		for (Uint32 i = 0; i < 4; ++i) {
-			out |= static_cast<Uint32>(m_data[m_offset++]) << (i * 8);
-		}
-		return true;
-	}
-
-	bool string(std::string &out) {
-		Uint32 size = 0;
-		if (!u32(size) || size > m_data.size() - m_offset) {
-			return false;
-		}
-		out.assign(reinterpret_cast<const char *>(m_data.data() + m_offset), size);
-		m_offset += size;
-		return true;
-	}
-
-  private:
-	std::span<const Uint8> m_data;
-	Usize m_offset = 0;
-};
-
 constexpr Uint8 K_METADATA_VERSION = 1;
 
 }
 
 std::vector<Uint8> ShaderProgram::write_metadata(ShaderDomain domain, const std::vector<ReflectedBinding> &bindings) {
-	MetadataWriter writer;
+	Foundation::BinaryWriter writer;
 	writer.u8(K_METADATA_VERSION);
 	writer.u8(static_cast<Uint8>(domain));
 	writer.u32(static_cast<Uint32>(bindings.size()));
@@ -479,7 +422,7 @@ std::vector<Uint8> ShaderProgram::write_metadata(ShaderDomain domain, const std:
 
 bool ShaderProgram::read_metadata(std::span<const Uint8> data, ShaderDomain &domain,
 								  std::vector<ReflectedBinding> &bindings) {
-	MetadataReader reader(data);
+	Foundation::BinaryReader reader(data);
 	Uint8 version = 0;
 	Uint8 domain_value = 0;
 	Uint32 count = 0;

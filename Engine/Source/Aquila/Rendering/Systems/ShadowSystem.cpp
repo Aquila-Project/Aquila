@@ -1,6 +1,5 @@
 #include "Aquila/Rendering/Systems/ShadowSystem.h"
 #include "Aquila/Foundation/EnginePaths.h"
-#include "Aquila/Scene/Visibility.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/MeshPushConstants.h"
 #include "Aquila/Rendering/SceneFrameData.h"
@@ -9,17 +8,11 @@
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
-#include "Aquila/Scene/Components/MaterialComponent.h"
-#include "Aquila/Scene/DefaultScenes.h"
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/SharedConstants.h"
 
 namespace Aquila::Rendering {
 
-using namespace SceneManagement::Components;
 using namespace Graphics;
 using Aquila::Foundation::EnginePaths::shaders_dir;
 
@@ -64,74 +57,42 @@ void ShadowSystem::on_init(GFX::GfxContext &ctx) {
 		});
 }
 
-void ShadowSystem::on_shutdown() {
-	m_bounds.clear();
-	RenderingSystemBase::on_shutdown();
-}
-
-ShadowSystem::Sphere ShadowSystem::world_bounds(const Ref<Graphics::Resources::Mesh> &mesh, const Mat4 &model) {
-	auto it = m_bounds.find(mesh.get());
-	if (it == m_bounds.end() || it->second.mesh.lock() != mesh || it->second.revision != mesh->get_revision()) {
-		std::erase_if(m_bounds, [](const auto &entry) { return entry.second.mesh.expired(); });
-		Vec3 low(std::numeric_limits<F32>::max());
-		Vec3 high(std::numeric_limits<F32>::lowest());
-		for (const RHI::Vertex &vertex : mesh->get_vertices()) {
-			low = Math::min(low, vertex.pos);
-			high = Math::max(high, vertex.pos);
-		}
-		Sphere local;
-		if (low.x <= high.x) {
-			local.center = (low + high) * 0.5F;
-			local.radius = Math::length(high - low) * 0.5F;
-		}
-		it = m_bounds
-				 .insert_or_assign(mesh.get(),
-								   MeshBounds{ .mesh = mesh, .revision = mesh->get_revision(), .local = local })
-				 .first;
-	}
-
-	const Sphere &local = it->second.local;
-	const F32 scale =
-		Math::max(Math::length(Vec3(model[0])), Math::max(Math::length(Vec3(model[1])), Math::length(Vec3(model[2]))));
-	return { .center = Vec3(model * Vec4(local.center, 1.F)), .radius = local.radius * scale };
-}
-
-Ref<std::vector<ShadowSystem::Caster>> ShadowSystem::collect_casters(FrameContext &ctx, bool with_bounds) {
+ShadowSystem::Casters ShadowSystem::collect_casters(FrameContext &ctx) {
 	auto casters = std::make_shared<std::vector<Caster>>();
-	auto &registry = ctx.scene->get_registry();
-	auto view = registry.view<TransformComponent, MeshComponent>();
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
-			continue;
-		}
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid() || !mesh.cast_shadows) {
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		if (!draw.cast_shadows) {
 			continue;
 		}
 		Ref<Material> masked;
-		if (auto *material = registry.try_get<MaterialComponent>(entity); material != nullptr) {
-			SceneManagement::ensure_material(*material, *m_ctx);
-			if (material->material) {
-				const BlendMode blend = material->material->get_blend_mode();
-				if (blend == BlendMode::Transparent ||
-					material->material->get_domain() == Shader::ShaderDomain::Fullscreen) {
-					continue;
-				}
-				if (blend == BlendMode::Masked && material->material->get_depth_pipeline() != nullptr) {
-					masked = material->material;
-				}
+		if (draw.material) {
+			const BlendMode blend = draw.material->get_blend_mode();
+			if (blend == BlendMode::Transparent || draw.material->get_domain() == Shader::ShaderDomain::Fullscreen) {
+				continue;
+			}
+			if (blend == BlendMode::Masked && draw.material->get_depth_pipeline() != nullptr) {
+				masked = draw.material;
 			}
 		}
-		const Mat4 model = view.get<TransformComponent>(entity).get_world_matrix();
 		casters->push_back({
-			.gpu_mesh = get_or_upload_mesh(mesh.data),
-			.model = model,
+			.gpu_mesh = draw.gpu_mesh,
+			.model = draw.model,
 			.masked = std::move(masked),
-			.bounds = with_bounds ? world_bounds(mesh.data, model) : Sphere{},
+			.bounds = draw.bounds,
 		});
 	}
 	std::ranges::stable_sort(*casters, {}, [](const Caster &caster) { return caster.masked.get(); });
 	return casters;
+}
+
+std::vector<Uint32> ShadowSystem::cull_casters(const std::vector<Caster> &casters, const Mat4 &view_proj) {
+	const Math::Geometry::Frustum::Frustum frustum(view_proj);
+	std::vector<Uint32> visible;
+	for (Uint32 i = 0; i < casters.size(); ++i) {
+		if (frustum.intersects(casters[i].bounds)) {
+			visible.push_back(i);
+		}
+	}
+	return visible;
 }
 
 void ShadowSystem::draw_caster(GFX::GfxCommandList &cmd, const Caster &caster, const Mat4 &view_proj,
@@ -169,15 +130,24 @@ void ShadowSystem::draw_caster(GFX::GfxCommandList &cmd, const Caster &caster, c
 	cmd.draw_indexed(caster.gpu_mesh->get_index_count());
 }
 
-void ShadowSystem::add_local_pass(RG::RenderGraph &graph, FrameContext &ctx) {
+void ShadowSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
+	const bool lit = ctx.settings == nullptr || ctx.settings->debug_view == DebugView::Lit;
+	const bool shows_cascades = lit || ctx.settings->debug_view == DebugView::ShadowCascades;
+	const bool draw_local =
+		lit && !ctx.frame_data->get_local_shadow_views().empty() && m_pipeline && m_pipeline->is_valid();
+	const bool draw_cascades = shows_cascades && ctx.frame_data->shadows_enabled();
+
+	const Casters casters = (draw_local || draw_cascades) ? collect_casters(ctx) : nullptr;
+	add_local_pass(graph, ctx, draw_local ? casters : nullptr);
+	add_cascade_passes(graph, ctx, draw_cascades ? casters : nullptr);
+}
+
+void ShadowSystem::add_local_pass(RG::RenderGraph &graph, FrameContext &ctx, const Casters &casters) {
 	auto *frame_data = ctx.frame_data;
 	const RG::RGTextureHandle atlas =
 		graph.import_texture(&frame_data->get_local_shadow_atlas(ctx.frame_slot), "LocalShadowAtlas");
 	ctx.h_local_shadow_atlas = atlas;
-
-	const auto &views = frame_data->get_local_shadow_views();
-	const bool lit = ctx.settings == nullptr || ctx.settings->debug_view == DebugView::Lit;
-	if (views.empty() || !lit || !m_pipeline || !m_pipeline->is_valid()) {
+	if (!casters) {
 		return;
 	}
 
@@ -186,19 +156,11 @@ void ShadowSystem::add_local_pass(RG::RenderGraph &graph, FrameContext &ctx) {
 		std::vector<Uint32> casters;
 	};
 
-	auto casters = collect_casters(ctx, true);
-
+	const auto &views = frame_data->get_local_shadow_views();
 	auto tiles = std::make_shared<std::vector<Tile>>();
 	tiles->reserve(views.size());
 	for (const SceneFrameData::LocalShadowView &shadow_view : views) {
-		Tile tile{ .view = shadow_view, .casters = {} };
-		for (Uint32 i = 0; i < casters->size(); ++i) {
-			const Sphere &bounds = (*casters)[i].bounds;
-			if (Math::length(bounds.center - shadow_view.light_position) <= shadow_view.range + bounds.radius) {
-				tile.casters.push_back(i);
-			}
-		}
-		tiles->push_back(std::move(tile));
+		tiles->push_back({ .view = shadow_view, .casters = cull_casters(*casters, shadow_view.view_proj) });
 	}
 
 	graph.add_pass(
@@ -222,22 +184,16 @@ void ShadowSystem::add_local_pass(RG::RenderGraph &graph, FrameContext &ctx) {
 		});
 }
 
-void ShadowSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
-	add_local_pass(graph, ctx);
-
+void ShadowSystem::add_cascade_passes(RG::RenderGraph &graph, FrameContext &ctx, const Casters &casters) {
 	auto *frame_data = ctx.frame_data;
 	const Uint32 frame_slot = ctx.frame_slot;
-	const bool visible_mode = ctx.settings == nullptr || ctx.settings->debug_view == DebugView::Lit ||
-		ctx.settings->debug_view == DebugView::ShadowCascades;
-	if (!frame_data->shadows_enabled() || !visible_mode) {
+	if (!casters) {
 		for (Uint32 cascade = 0; cascade < SHADOW_CASCADE_COUNT; ++cascade) {
 			ctx.h_shadow_maps[cascade] =
 				graph.import_texture(&frame_data->get_shadow_map(frame_slot, cascade), "ShadowMap");
 		}
 		return;
 	}
-
-	auto draw_calls = collect_casters(ctx, false);
 
 	const F32 size = static_cast<F32>(SceneFrameData::K_SHADOW_MAP_SIZE);
 	const auto &cascade_vp = frame_data->get_cascade_view_proj();
@@ -246,6 +202,7 @@ void ShadowSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		RG::RGTextureHandle handle =
 			graph.import_texture(&frame_data->get_shadow_map(frame_slot, cascade), "ShadowMap");
 		const Mat4 view_proj = cascade_vp[cascade];
+		std::vector<Uint32> visible = cull_casters(*casters, view_proj);
 
 		graph.add_pass(
 			"ShadowCascade" + std::to_string(cascade),
@@ -254,15 +211,16 @@ void ShadowSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 					handle, RG::AttachmentLoadOp::Clear, RG::AttachmentStoreOp::Store, RG::AttachmentLoadOp::DontCare,
 					RG::AttachmentStoreOp::DontCare, /*readOnly=*/false, RG::ClearDepth{ .depth = 1.F });
 			},
-			[this, draw_calls, view_proj, size, frame_data, frame_slot](GFX::GfxCommandList &cmd, RG::RGRegistry &) {
+			[this, casters, visible = std::move(visible), view_proj, size, frame_data,
+			 frame_slot](GFX::GfxCommandList &cmd, RG::RGRegistry &) {
 				cmd.set_viewport(0.F, 0.F, size, size);
 				cmd.set_scissor(0, 0, static_cast<Uint32>(size), static_cast<Uint32>(size));
-				if (!m_pipeline || !m_pipeline->is_valid() || draw_calls->empty()) {
+				if (!m_pipeline || !m_pipeline->is_valid() || visible.empty()) {
 					return;
 				}
 				DrawState state{ .frame_data = frame_data, .frame_slot = frame_slot };
-				for (const Caster &caster : *draw_calls) {
-					draw_caster(cmd, caster, view_proj, state);
+				for (const Uint32 index : visible) {
+					draw_caster(cmd, (*casters)[index], view_proj, state);
 				}
 			});
 	}

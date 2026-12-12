@@ -1,6 +1,7 @@
 #ifndef MESH_COMPONENT_H
 #define MESH_COMPONENT_H
 
+#include "Aquila/Assets/AssetRef.h"
 #include "Aquila/Graphics/Material/MaterialLibrary.h"
 #include "Aquila/Graphics/Resources/Mesh.h"
 #include "Aquila/Graphics/Material/Material.h"
@@ -18,7 +19,8 @@ namespace Aquila::SceneManagement::Components {
  */
 struct MeshComponent {
 	// MESH DATA
-	Ref<Graphics::Resources::Mesh> data{};
+	/// Loading or loaded. Its key is what scenes save (get_source()), so a mesh still loading is saved too.
+	Assets::AssetRef<Graphics::Resources::Mesh> mesh;
 
 	/**
 	 * @brief Version counter that increments when mesh changes
@@ -30,9 +32,9 @@ struct MeshComponent {
 	 * @brief Set a new mesh and automatically increment version
 	 * @param newMesh The mesh to assign
 	 */
-	void set_mesh(const Ref<Graphics::Resources::Mesh> &new_mesh) {
-		if (data != new_mesh) {
-			data = new_mesh;
+	void set_mesh(Assets::AssetRef<Graphics::Resources::Mesh> new_mesh) {
+		if (mesh != new_mesh) {
+			mesh = std::move(new_mesh);
 			version++;
 
 			// Reset materials when mesh changes
@@ -127,7 +129,7 @@ struct MeshComponent {
 	 * @brief Get number of material slots
 	 */
 	Uint32 get_material_slot_count() const {
-		if (!data) {
+		if (!is_valid()) {
 			return 0;
 		}
 		// TODO: when submeshes will be eventually supported i should use that count
@@ -151,7 +153,18 @@ struct MeshComponent {
 	/**
 	 * @brief Check if this mesh is valid for rendering
 	 */
-	bool is_valid() const { return data != nullptr; }
+	bool is_valid() const { return mesh.get() != nullptr; }
+
+	/// From the handle's key, so it's known while the mesh loads. A mesh made in code gives its own source, None
+	/// unless it was given one.
+	[[nodiscard]] Graphics::Resources::MeshSource get_source() const {
+		if (Option<Graphics::Resources::MeshSource> source =
+				Graphics::Resources::MeshSource::from_key(mesh.get_key())) {
+			return *source;
+		}
+		const Ref<Graphics::Resources::Mesh> loaded = mesh.get();
+		return loaded ? loaded->get_source() : Graphics::Resources::MeshSource{};
+	}
 
 	/**
 	 * @brief Get the primary material (submesh 0)

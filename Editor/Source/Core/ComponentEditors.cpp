@@ -7,6 +7,7 @@
 #include "Core/EditorContext.h"
 #include "UI/Inspector/Material/MaterialContent.h"
 #include "UI/Inspector/Mesh/MeshContent.h"
+#include "UI/Inspector/Model/ModelContent.h"
 #include "UI/Inspector/Script/ScriptContent.h"
 
 namespace Editor {
@@ -111,6 +112,7 @@ void add_builtin_component_editors(ComponentEditors &editors) {
 	editors.add({ .component = "Transform", .icon = "move-3d", .order = 10, .group = "Object" });
 	editors.add({ .component = "Metadata", .icon = "info", .order = 20, .group = "Object" });
 	editors.add({ .component = "Scene Node", .icon = "folder-tree", .order = 30, .group = "Object" });
+	editors.add({ .component = "Unpacked Model", .icon = "box", .order = 35, .group = "Object", .icon_rank = 15 });
 	editors.add({
 		.component = "Mesh",
 		.icon = "cuboid",
@@ -123,6 +125,14 @@ void add_builtin_component_editors(ComponentEditors &editors) {
 				attach_default_material(entity, context);
 			},
 		.content = make_content<MeshContent>,
+	});
+	editors.add({
+		.component = "Model",
+		.icon = "box",
+		.order = 45,
+		.group = "Rendering",
+		.icon_rank = 15,
+		.content = make_content<ModelContent>,
 	});
 	editors.add({
 		.component = "Material",

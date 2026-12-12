@@ -73,8 +73,8 @@ void HierarchyTreeNode::on_drag_start(DragState &state) {
 void HierarchyTreeNode::on_drag_enter(DragState &state) {
 	TreeNode::on_drag_enter(state);
 	const auto *asset = std::any_cast<AssetPayload>(&state.payload);
-	const bool accepted =
-		std::any_cast<Entity>(&state.payload) != nullptr || (asset != nullptr && asset->asset_type == "script");
+	const bool accepted = std::any_cast<Entity>(&state.payload) != nullptr ||
+		(asset != nullptr && m_hierarchy_view.accepts_asset(m_entity, *asset));
 	get_row()->set_class("hierarchy-drop-target", accepted);
 }
 
@@ -85,7 +85,9 @@ void HierarchyTreeNode::on_drag_leave(DragState &state) {
 
 void HierarchyTreeNode::on_drop(DragState &state) {
 	if (const auto *asset = std::any_cast<AssetPayload>(&state.payload)) {
-		m_hierarchy_view.on_asset_dropped(m_entity, *asset);
+		if (m_hierarchy_view.accepts_asset(m_entity, *asset)) {
+			m_hierarchy_view.on_asset_dropped(m_entity, *asset);
+		}
 		return;
 	}
 

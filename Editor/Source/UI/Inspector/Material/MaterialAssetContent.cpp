@@ -1,6 +1,8 @@
 #include "UI/Inspector/Material/MaterialAssetContent.h"
 
-#include "Aquila/Graphics/Material/MaterialAssets.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/MaterialAssetEditing.h"
 #include "Aquila/UI/Widgets/PropertyGrid.h"
 #include "Core/EditorContext.h"
 #include "UI/Inspector/Common/AssetInspectable.h"
@@ -9,7 +11,7 @@
 
 namespace Editor {
 
-using Aquila::Graphics::MaterialAssets;
+using Aquila::Assets::AssetLibrary;
 
 MaterialAssetContent::MaterialAssetContent(std::string path, EditorContext &context)
 	: m_path(std::move(path)), m_context(context) {}
@@ -29,17 +31,19 @@ void MaterialAssetContent::refresh() {
 
 void MaterialAssetContent::show_material() {
 	Aquila::GFX::GfxContext &gfx = m_context.engine().get_context();
-	m_rows->show(MaterialAssets::get()->load(gfx, m_path),
-				 [this, &gfx](const Aquila::Graphics::MaterialData &data, bool needs_rebuild) {
-					 MaterialAssets::get()->edit(gfx, m_path, data, needs_rebuild);
-					 if (needs_rebuild) {
-						 show_material();
-					 }
-				 });
+	m_rows->show(
+		AssetLibrary::get()->load_now<Aquila::Graphics::Material>(Aquila::Graphics::material_key(m_path)).get(),
+		[this, &gfx](const Aquila::Graphics::MaterialData &data, bool needs_rebuild) {
+			Aquila::Graphics::edit_material_asset(gfx, m_path, data);
+			if (needs_rebuild) {
+				show_material();
+			}
+		});
 }
 
 Option<Aquila::UI::Core::Inspectable> inspect_material_asset(const std::string &path, EditorContext &context) {
-	if (MaterialAssets::get()->load(context.engine().get_context(), path) == nullptr) {
+	if (AssetLibrary::get()->load_now<Aquila::Graphics::Material>(Aquila::Graphics::material_key(path)).get() ==
+		nullptr) {
 		return std::nullopt;
 	}
 

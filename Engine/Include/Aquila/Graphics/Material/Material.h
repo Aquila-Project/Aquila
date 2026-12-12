@@ -67,11 +67,11 @@ class Material {
 	Material &set_texture(Uint32 binding, GFX::GfxTexture &tex);
 
 	/// Converts `value` to the parameter's type and remembers it in get_data(). A value equal to the default is
-	/// forgotten instead. Textures load through TextureLibrary, an empty path binds the default back. Names the
+	/// forgotten instead. Textures load through AssetLibrary, an empty path binds the default back. Names the
 	/// shader doesn't have are still remembered, so they come back if the shader gets them again.
 	void set_value(const std::string &param_name, const MaterialValue &value);
 	/// Takes `data` (shader, double sided, values) and applies every value the shader has. It doesn't switch the
-	/// shader: a different `shader` needs a new material (MaterialAssets does that).
+	/// shader: a different `shader` needs a new material (edit_material_asset does that).
 	void apply(const MaterialData &data);
 	[[nodiscard]] const MaterialData &get_data() const { return m_data; }
 	[[nodiscard]] BlendMode get_blend_mode() const { return m_data.blend_mode; }
@@ -82,12 +82,14 @@ class Material {
 	/// strength (parameters named like emissiveColor and emissiveIntensity or emissionStrength) times the average of
 	/// the emission map. Nullopt when the shader has no such parameters, it may still emit from its own code.
 	/// @note A map that's still loading counts as black, like the placeholder drawn meanwhile.
+	/// @note Cached: worked out again after an edit, a shader rebuild or when AssetLibrary's revision moves, so the
+	/// renderer can ask for every mesh every frame.
 	[[nodiscard]] Option<Vec3> get_average_emission() const;
 	/// What the parameter shows right now: the material's value or the default.
 	[[nodiscard]] MaterialValue get_value(const MaterialParameter &param) const;
 	[[nodiscard]] static MaterialValue get_default_value(const MaterialParameter &param);
 
-	/// Uploads the values to the slot when they changed, and first rebinds textures TextureLibrary finished loading
+	/// Uploads the values to the slot when they changed, and first rebinds textures AssetLibrary finished loading
 	/// or hot reloaded.
 	void flush(Uint32 frame_slot);
 
@@ -129,6 +131,7 @@ class Material {
 	/// A null texture binds the parameter's default, or its loading placeholder when `loading`.
 	void bind_texture(MaterialParameter &param, Ref<GFX::GfxTexture> texture, bool loading = false);
 	void mark_dirty();
+	[[nodiscard]] Option<Vec3> compute_average_emission() const;
 
 	friend class MaterialFactory;
 
@@ -147,6 +150,9 @@ class Material {
 	std::string m_asset_path;
 	bool m_uses_time = false;
 	MaterialData m_data;
+	mutable Option<Vec3> m_emission;
+	/// AssetLibrary's revision m_emission was worked out at, nullopt after an edit.
+	mutable Option<Uint64> m_emission_revision;
 	Ref<GFX::GfxDescriptorSetLayout> m_layout;
 
 	std::array<Ref<GFX::GfxDescriptorSet>, SharedConstants::MAX_FRAMES_IN_FLIGHT> m_sets;

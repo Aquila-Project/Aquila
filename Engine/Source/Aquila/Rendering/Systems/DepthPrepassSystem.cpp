@@ -1,6 +1,5 @@
 #include "Aquila/Rendering/Systems/DepthPrepassSystem.h"
 #include "Aquila/Foundation/EnginePaths.h"
-#include "Aquila/Scene/Visibility.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/SceneFrameData.h"
 #include "Aquila/GFX/GfxContext.h"
@@ -8,15 +7,11 @@
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/SharedConstants.h"
 
 namespace Aquila::Rendering {
 
-using namespace SceneManagement::Components;
 using namespace Graphics;
 using Aquila::Foundation::EnginePaths::shaders_dir;
 
@@ -68,30 +63,22 @@ void DepthPrepassSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		return;
 	}
 
-	auto &registry = ctx.scene->get_registry();
-	auto view = registry.view<TransformComponent, MeshComponent>();
-
 	struct DrawCall {
 		Ref<GFX::GfxMesh> gpu_mesh;
 		Mat4 model;
 	};
 
+	const std::vector<MeshDraw> &meshes = ctx.frame_data->get_meshes();
 	std::vector<DrawCall> draw_calls;
-	draw_calls.reserve(view.size_hint());
+	draw_calls.reserve(meshes.size());
 
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+	for (const MeshDraw &draw : meshes) {
+		if (!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
-		auto &transform = view.get<TransformComponent>(entity);
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid()) {
-			continue;
-		}
-
 		draw_calls.push_back({
-			.gpu_mesh = get_or_upload_mesh(mesh.data),
-			.model = transform.get_world_matrix(),
+			.gpu_mesh = draw.gpu_mesh,
+			.model = draw.model,
 		});
 	}
 

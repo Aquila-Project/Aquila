@@ -3,46 +3,70 @@
 
 namespace Aquila::GFX {
 
+namespace {
+
+constexpr Uint64 K_STAGING_ALIGNMENT = 16;
+
+Uint64 aligned(Uint64 offset) {
+	return (offset + K_STAGING_ALIGNMENT - 1) / K_STAGING_ALIGNMENT * K_STAGING_ALIGNMENT;
+}
+
+}
+
 Ref<GfxMesh> GfxMesh::create(GfxContext &ctx, std::span<const RHI::Vertex> vertices, std::span<const Uint32> indices) {
-	auto gfx_mesh = Ref<GfxMesh>(new GfxMesh());
-	gfx_mesh->m_index_count = static_cast<Uint32>(indices.size());
+	const GfxMeshData data{ .vertices = vertices, .indices = indices };
+	return create_many(ctx, std::span<const GfxMeshData>(&data, 1)).front();
+}
 
-	const Uint64 vb_size = vertices.size_bytes();
-	const Uint64 ib_size = indices.size_bytes();
-
-	gfx_mesh->m_vertex_buffer = ctx.create_buffer({
-		.size = vb_size,
-		.usage = RHI::BufferUsage::VertexBuffer | RHI::BufferUsage::TransferDst,
-		.domain = RHI::MemoryDomain::GpuOnly,
-		.debug_name = "GfxMesh_VB",
-	});
-	gfx_mesh->m_index_buffer = ctx.create_buffer({
-		.size = ib_size,
-		.usage = RHI::BufferUsage::IndexBuffer | RHI::BufferUsage::TransferDst,
-		.domain = RHI::MemoryDomain::GpuOnly,
-		.debug_name = "GfxMesh_IB",
-	});
-
-	auto vb_stage = ctx.create_buffer({
-		.size = vb_size,
+std::vector<Ref<GfxMesh>> GfxMesh::create_many(GfxContext &ctx, std::span<const GfxMeshData> meshes) {
+	Uint64 staging_size = 0;
+	for (const GfxMeshData &data : meshes) {
+		staging_size = aligned(aligned(staging_size + data.vertices.size_bytes()) + data.indices.size_bytes());
+	}
+	auto staging = ctx.create_buffer({
+		.size = std::max<Uint64>(staging_size, 1),
 		.usage = RHI::BufferUsage::TransferSrc,
 		.domain = RHI::MemoryDomain::CpuOnly,
-		.debug_name = "GfxMesh_VB_Stage",
-	});
-	auto ib_stage = ctx.create_buffer({
-		.size = ib_size,
-		.usage = RHI::BufferUsage::TransferSrc,
-		.domain = RHI::MemoryDomain::CpuOnly,
-		.debug_name = "GfxMesh_IB_Stage",
+		.debug_name = "GfxMesh_Stage",
 	});
 
-	vb_stage->write(vertices.data(), vb_size);
-	ib_stage->write(indices.data(), ib_size);
+	std::vector<Ref<GfxMesh>> created;
+	std::vector<BufferCopy> copies;
+	created.reserve(meshes.size());
+	copies.reserve(meshes.size() * 2);
+	Uint64 offset = 0;
+	for (const GfxMeshData &data : meshes) {
+		auto mesh = Ref<GfxMesh>(new GfxMesh());
+		mesh->m_index_count = static_cast<Uint32>(data.indices.size());
+		mesh->m_vertex_buffer = ctx.create_buffer({
+			.size = data.vertices.size_bytes(),
+			.usage = RHI::BufferUsage::VertexBuffer | RHI::BufferUsage::TransferDst,
+			.domain = RHI::MemoryDomain::GpuOnly,
+			.debug_name = "GfxMesh_VB",
+		});
+		mesh->m_index_buffer = ctx.create_buffer({
+			.size = data.indices.size_bytes(),
+			.usage = RHI::BufferUsage::IndexBuffer | RHI::BufferUsage::TransferDst,
+			.domain = RHI::MemoryDomain::GpuOnly,
+			.debug_name = "GfxMesh_IB",
+		});
 
-	ctx.copy_buffer(*vb_stage, *gfx_mesh->m_vertex_buffer, vb_size);
-	ctx.copy_buffer(*ib_stage, *gfx_mesh->m_index_buffer, ib_size);
+		const auto stage = [&](const void *bytes, Uint64 size, GfxBuffer &destination) {
+			if (size > 0) {
+				staging->write(bytes, size, offset);
+				copies.push_back(
+					{ .src = *staging, .dst = destination, .size = size, .src_offset = offset, .dst_offset = 0 });
+			}
+			offset = aligned(offset + size);
+		};
+		stage(data.vertices.data(), data.vertices.size_bytes(), *mesh->m_vertex_buffer);
+		stage(data.indices.data(), data.indices.size_bytes(), *mesh->m_index_buffer);
+		created.push_back(std::move(mesh));
+	}
 
-	return gfx_mesh;
+	ctx.copy_buffers(copies);
+	ctx.destroy_immediate_buffer(*staging);
+	return created;
 }
 
 } // namespace Aquila::GFX

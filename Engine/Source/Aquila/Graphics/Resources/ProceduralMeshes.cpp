@@ -22,12 +22,12 @@ struct CubeFace {
 };
 
 constexpr std::array<CubeFace, 6> K_CUBE_FACES = { {
-	{ { 0, 0, 1 }, { 0, 1, 0 } },
-	{ { 0, 0, -1 }, { 0, 1, 0 } },
-	{ { 1, 0, 0 }, { 0, 1, 0 } },
-	{ { -1, 0, 0 }, { 0, 1, 0 } },
-	{ { 0, 1, 0 }, { 0, 0, 1 } },
-	{ { 0, -1, 0 }, { 0, 0, -1 } },
+	{ .normal = { 0, 0, 1 }, .up = { 0, 1, 0 } },
+	{ .normal = { 0, 0, -1 }, .up = { 0, 1, 0 } },
+	{ .normal = { 1, 0, 0 }, .up = { 0, 1, 0 } },
+	{ .normal = { -1, 0, 0 }, .up = { 0, 1, 0 } },
+	{ .normal = { 0, 1, 0 }, .up = { 0, 0, 1 } },
+	{ .normal = { 0, -1, 0 }, .up = { 0, 0, -1 } },
 } };
 
 constexpr std::array<Vec2, 4> K_QUAD_UVS = { Vec2(0, 0), Vec2(1, 0), Vec2(1, 1), Vec2(0, 1) };
@@ -39,8 +39,9 @@ MeshData make_cube(const MeshParams &params) {
 		const Vec3 right = Math::cross(face.normal, face.up);
 		const auto first = static_cast<Uint32>(data.vertices.size());
 		for (const Vec2 &uv : K_QUAD_UVS) {
-			const Vec3 pos = (face.normal + right * (uv.x * 2.F - 1.F) + face.up * (1.F - uv.y * 2.F)) * h;
-			data.vertices.push_back({ pos, K_WHITE, face.normal, uv, Vec4(right, -1) });
+			const Vec3 pos = (face.normal + right * ((uv.x * 2.F) - 1.F) + face.up * (1.F - (uv.y * 2.F))) * h;
+			data.vertices.push_back(
+				{ .pos = pos, .color = K_WHITE, .normals = face.normal, .texcoord = uv, .tangent = Vec4(right, -1) });
 		}
 		data.indices.insert(data.indices.end(), { first, first + 1, first + 2, first + 2, first + 3, first });
 	}
@@ -55,23 +56,29 @@ MeshData make_sphere(const MeshParams &params) {
 	MeshData data;
 
 	for (Uint32 stack = 0; stack <= rings; ++stack) {
-		const F32 v = F32(stack) / F32(rings);
+		const F32 v = static_cast<F32>(stack) / static_cast<F32>(rings);
 		const F32 phi = Math::PI * v;
 		const bool pole = stack == 0 || stack == rings;
 		for (Uint32 slice = 0; slice <= segments; ++slice) {
-			const F32 u = (F32(slice) + (pole ? 0.5F : 0.F)) / F32(segments);
+			const F32 u = (static_cast<F32>(slice) + (pole ? 0.5F : 0.F)) / static_cast<F32>(segments);
 			const F32 theta = Math::TAU * u;
 			const Vec3 normal = pole
 				? Vec3(0, stack == 0 ? 1 : -1, 0)
 				: Vec3(Math::sin(phi) * Math::cos(theta), Math::cos(phi), Math::sin(phi) * Math::sin(theta));
 			const Vec4 tangent = { -Math::sin(theta), 0, Math::cos(theta), -1 };
-			data.vertices.push_back({ normal * radius, K_WHITE, normal, { u, v }, tangent });
+			data.vertices.push_back({
+				.pos = normal * radius,
+				.color = K_WHITE,
+				.normals = normal,
+				.texcoord = { u, v },
+				.tangent = tangent,
+			});
 		}
 	}
 
 	for (Uint32 stack = 0; stack < rings; ++stack) {
 		for (Uint32 slice = 0; slice < segments; ++slice) {
-			const Uint32 i0 = stack * stride + slice;
+			const Uint32 i0 = (stack * stride) + slice;
 			const Uint32 i1 = i0 + 1;
 			const Uint32 i2 = i0 + stride + 1;
 			const Uint32 i3 = i0 + stride;
@@ -94,12 +101,24 @@ MeshData make_cylinder(const MeshParams &params) {
 	MeshData data;
 
 	for (Uint32 i = 0; i <= segments; i++) {
-		const F32 u = F32(i) / F32(segments);
+		const F32 u = static_cast<F32>(i) / static_cast<F32>(segments);
 		const F32 angle = Math::TAU * u;
 		const Vec3 n = { Math::cos(angle), 0, Math::sin(angle) };
 		const Vec4 t = { -Math::sin(angle), 0, Math::cos(angle), -1 };
-		data.vertices.push_back({ { n.x * radius, half, n.z * radius }, K_WHITE, n, { u, 0 }, t });
-		data.vertices.push_back({ { n.x * radius, -half, n.z * radius }, K_WHITE, n, { u, 1 }, t });
+		data.vertices.push_back({
+			.pos = { n.x * radius, half, n.z * radius },
+			.color = K_WHITE,
+			.normals = n,
+			.texcoord = { u, 0 },
+			.tangent = t,
+		});
+		data.vertices.push_back({
+			.pos = { n.x * radius, -half, n.z * radius },
+			.color = K_WHITE,
+			.normals = n,
+			.texcoord = { u, 1 },
+			.tangent = t,
+		});
 	}
 	for (Uint32 i = 0; i < segments; i++) {
 		const Uint32 tc = i * 2;
@@ -113,20 +132,23 @@ MeshData make_cylinder(const MeshParams &params) {
 		const auto center = static_cast<Uint32>(data.vertices.size());
 		const Vec3 n = { 0, side, 0 };
 		const Vec4 t = { 1, 0, 0, -1 };
-		data.vertices.push_back({ { 0, half * side, 0 }, K_WHITE, n, { 0.5F, 0.5F }, t });
+		data.vertices.push_back(
+			{ .pos = { 0, half * side, 0 }, .color = K_WHITE, .normals = n, .texcoord = { 0.5F, 0.5F }, .tangent = t });
 		for (Uint32 i = 0; i < segments; i++) {
-			const F32 angle = Math::TAU * F32(i) / F32(segments);
+			const F32 angle = Math::TAU * static_cast<F32>(i) / static_cast<F32>(segments);
 			const F32 c = Math::cos(angle);
 			const F32 s = Math::sin(angle);
-			data.vertices.push_back({ { c * radius, half * side, s * radius },
-									  K_WHITE,
-									  n,
-									  { 0.5F + 0.5F * c, 0.5F - 0.5F * s * side },
-									  t });
+			data.vertices.push_back({
+				.pos = { c * radius, half * side, s * radius },
+				.color = K_WHITE,
+				.normals = n,
+				.texcoord = { 0.5F + (0.5F * c), 0.5F - (0.5F * s * side) },
+				.tangent = t,
+			});
 		}
 		for (Uint32 i = 0; i < segments; i++) {
 			const Uint32 curr = center + 1 + i;
-			const Uint32 next = center + 1 + (i + 1) % segments;
+			const Uint32 next = center + 1 + ((i + 1) % segments);
 			if (side > 0.F) {
 				data.indices.insert(data.indices.end(), { center, next, curr });
 			} else {
@@ -146,20 +168,22 @@ MeshData make_plane(const MeshParams &params) {
 
 	for (Uint32 y = 0; y <= d_segs; y++) {
 		for (Uint32 x = 0; x <= w_segs; x++) {
-			const F32 u = F32(x) / F32(w_segs);
-			const F32 v = F32(y) / F32(d_segs);
-			data.vertices.push_back({ { (u - 0.5F) * width, 0, (v - 0.5F) * depth },
-									  K_WHITE,
-									  { 0, 1, 0 },
-									  { u, 1.F - v },
-									  { 1, 0, 0, -1 } });
+			const F32 u = static_cast<F32>(x) / static_cast<F32>(w_segs);
+			const F32 v = static_cast<F32>(y) / static_cast<F32>(d_segs);
+			data.vertices.push_back({
+				.pos = { (u - 0.5F) * width, 0, (v - 0.5F) * depth },
+				.color = K_WHITE,
+				.normals = { 0, 1, 0 },
+				.texcoord = { u, 1.F - v },
+				.tangent = { 1, 0, 0, -1 },
+			});
 		}
 	}
 	for (Uint32 y = 0; y < d_segs; y++) {
 		for (Uint32 x = 0; x < w_segs; x++) {
-			const Uint32 tl = y * (w_segs + 1) + x;
+			const Uint32 tl = (y * (w_segs + 1)) + x;
 			const Uint32 tr = tl + 1;
-			const Uint32 bl = (y + 1) * (w_segs + 1) + x;
+			const Uint32 bl = ((y + 1) * (w_segs + 1)) + x;
 			const Uint32 br = bl + 1;
 			data.indices.insert(data.indices.end(), { tl, bl, tr, tr, bl, br });
 		}
@@ -168,23 +192,27 @@ MeshData make_plane(const MeshParams &params) {
 }
 
 MeshParam length(std::string name, std::string label, F32 value) {
-	return { .name = std::move(name),
-			 .label = std::move(label),
-			 .value = value,
-			 .min = 0.001F,
-			 .max = 1000.F,
-			 .integer = false,
-			 .unit = "m" };
+	return {
+		.name = std::move(name),
+		.label = std::move(label),
+		.value = value,
+		.min = 0.001F,
+		.max = 1000.F,
+		.integer = false,
+		.unit = "m",
+	};
 }
 
 MeshParam steps(std::string name, std::string label, F32 value, F32 min) {
-	return { .name = std::move(name),
-			 .label = std::move(label),
-			 .value = value,
-			 .min = min,
-			 .max = 256.F,
-			 .integer = true,
-			 .unit = {} };
+	return {
+		.name = std::move(name),
+		.label = std::move(label),
+		.value = value,
+		.min = min,
+		.max = 256.F,
+		.integer = true,
+		.unit = {},
+	};
 }
 
 void build_type(const MeshGenerator &generator, Reflection::TypeInfo &type) {
@@ -231,22 +259,28 @@ MeshGenerators &MeshGenerators::instance() {
 
 MeshGenerators::MeshGenerators() {
 	add({ .id = "cube", .title = "Cube", .params = { length("size", "Size", 1.F) }, .generate = make_cube });
-	add({ .id = "sphere",
-		  .title = "Sphere",
-		  .params = { length("radius", "Radius", 0.5F), steps("segments", "Segments", 32.F, 3.F),
-					  steps("rings", "Rings", 16.F, 2.F) },
-		  .generate = make_sphere });
-	add({ .id = "cylinder",
-		  .title = "Cylinder",
-		  .params = { length("radius", "Radius", 0.5F), length("height", "Height", 1.F),
-					  steps("segments", "Segments", 32.F, 3.F) },
-		  .generate = make_cylinder });
-	add({ .id = "plane",
-		  .title = "Plane",
-		  .params = { length("width", "Width", 1.F), length("depth", "Depth", 1.F),
-					  steps("width_segments", "Width Segments", 1.F, 1.F),
-					  steps("depth_segments", "Depth Segments", 1.F, 1.F) },
-		  .generate = make_plane });
+	add({
+		.id = "sphere",
+		.title = "Sphere",
+		.params = { length("radius", "Radius", 0.5F), steps("segments", "Segments", 32.F, 3.F),
+					steps("rings", "Rings", 16.F, 2.F), },
+		.generate = make_sphere,
+	});
+	add({
+		.id = "cylinder",
+		.title = "Cylinder",
+		.params = { length("radius", "Radius", 0.5F), length("height", "Height", 1.F),
+					steps("segments", "Segments", 32.F, 3.F), },
+		.generate = make_cylinder,
+	});
+	add({
+		.id = "plane",
+		.title = "Plane",
+		.params = { length("width", "Width", 1.F), length("depth", "Depth", 1.F),
+					steps("width_segments", "Width Segments", 1.F, 1.F),
+					steps("depth_segments", "Depth Segments", 1.F, 1.F), },
+		.generate = make_plane,
+	});
 }
 
 void MeshGenerators::add(MeshGenerator generator) {

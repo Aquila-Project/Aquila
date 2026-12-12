@@ -1,4 +1,5 @@
 #include "Aquila/Player/BuildPlan.h"
+#include "Aquila/Foundation/SharedConstants.h"
 
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/Text/StringUtils.h"
@@ -53,8 +54,11 @@ BuildPlan plan_build(const BuildRequest &request) {
 	plan.layout = std::move(layout);
 
 	// MakeDirectory root
-	plan.steps.push_back(
-		BuildStep{ .kind = BuildStepKind::MakeDirectory, .source = "", .target = plan.layout.root, .content = "" });
+	plan.steps.push_back(BuildStep{ .kind = BuildStepKind::MakeDirectory,
+									.source = "",
+									.target = plan.layout.root,
+									.content = "",
+									.skip = {} });
 
 	// CopyDirectory template_dir -> root
 	plan.steps.push_back(BuildStep{
@@ -62,6 +66,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 		.source = request.template_dir,
 		.target = plan.layout.root,
 		.content = "",
+		.skip = {},
 	});
 
 	// Rename root/AQUILA_PLAYER_EXECUTABLE_NAME -> layout.executable(folder_name)
@@ -74,6 +79,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 		.source = default_exe_source,
 		.target = plan.layout.executable(folder_name),
 		.content = "",
+		.skip = {},
 	});
 
 	// CopyDirectory project_dir -> layout.project_dir()
@@ -82,6 +88,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 		.source = request.project_dir,
 		.target = plan.layout.project_dir(),
 		.content = "",
+		.skip = { std::string(SharedConstants::PROJECT_IMPORTED_FOLDER) },
 	});
 
 	plan.steps.push_back(BuildStep{
@@ -89,6 +96,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 		.source = request.project_dir,
 		.target = plan.layout.shader_pack_file(),
 		.content = "",
+		.skip = {},
 	});
 
 	// WriteFile write_manifest(manifest) -> layout.manifest_file()
@@ -97,6 +105,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 		.source = "",
 		.target = plan.layout.manifest_file(),
 		.content = write_manifest(plan.manifest),
+		.skip = {},
 	});
 
 	if (!request.icon_path.empty()) {
@@ -105,6 +114,7 @@ BuildPlan plan_build(const BuildRequest &request) {
 			.source = request.icon_path,
 			.target = plan.layout.icon_file(),
 			.content = "",
+			.skip = {},
 		});
 	}
 

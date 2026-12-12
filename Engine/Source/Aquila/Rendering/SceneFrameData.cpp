@@ -11,6 +11,11 @@
 #include "Aquila/Scene/Components/SkyLightComponent.h"
 #include "Aquila/Scene/Components/MaterialComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
+#include "Aquila/Scene/Components/ModelComponent.h"
+#include "Aquila/Scene/DefaultScenes.h"
+#include "Aquila/Graphics/Material/Material.h"
+#include "Aquila/Graphics/Resources/Mesh.h"
+#include "Aquila/GFX/GfxMesh.h"
 #include "Aquila/Rendering/FrameData.h"
 #include "Aquila/Rendering/LightData.h"
 #include "Aquila/Graphics/SurfaceData.h"
@@ -352,12 +357,12 @@ static GpuLightData build_light_data(const LightComponent &light, const Transfor
 	return data;
 }
 
-static Graphics::GpuSurfaceData surface_of(const MaterialComponent &component) {
+static Graphics::GpuSurfaceData surface_of(const Graphics::Material *source) {
 	Graphics::GpuSurfaceData surface;
-	if (!component.material) {
+	if (source == nullptr) {
 		return surface;
 	}
-	const Graphics::Material &material = *component.material;
+	const Graphics::Material &material = *source;
 	auto vec4_of = [&material](const char *name) -> Option<Vec4> {
 		const Graphics::MaterialParameter *param = material.get_parameter(name);
 		if (param == nullptr) {
@@ -439,7 +444,71 @@ static Option<EmissiveLight> emissive_light_of(const Graphics::Material &materia
 	return light;
 }
 
-static void append_emissive_lights(entt::registry &registry, const RenderView &view, F32 exposure,
+static void collect_meshes(entt::registry &registry, SceneManagement::VisibilityCache &visibility, GFX::GfxContext &ctx,
+						   std::vector<MeshDraw> &meshes) {
+	meshes.clear();
+	auto view = registry.view<TransformComponent, MeshComponent>();
+	for (auto entity : view) {
+		const MeshComponent &mesh = view.get<MeshComponent>(entity);
+		if (!mesh.is_valid() || !visibility.is_visible(entity)) {
+			continue;
+		}
+		auto *material = registry.try_get<MaterialComponent>(entity);
+		if (material != nullptr) {
+			SceneManagement::ensure_material(*material, ctx);
+		}
+		const Mat4 &model = view.get<TransformComponent>(entity).get_world_matrix();
+		Ref<Graphics::Resources::Mesh> loaded = mesh.mesh.get();
+		meshes.push_back({
+			.entity = entity,
+			.mesh = loaded,
+			.gpu_mesh = nullptr,
+			.material = material != nullptr ? material->material : nullptr,
+			.model = model,
+			.bounds = loaded->get_surface().get_bounds().transformed(model),
+			.cast_shadows = mesh.cast_shadows,
+			.receive_shadows = mesh.receive_shadows,
+		});
+	}
+}
+
+static void collect_models(entt::registry &registry, SceneManagement::VisibilityCache &visibility,
+						   std::vector<MeshDraw> &meshes) {
+	auto view = registry.view<TransformComponent, ModelComponent>();
+	for (auto entity : view) {
+		Assets::AssetLibrary &library = *Assets::AssetLibrary::get();
+		const ModelComponent &component = view.get<ModelComponent>(entity);
+		const Ref<Graphics::Resources::Model> model = component.model.get();
+		if (!model || !visibility.is_visible(entity) || !library.is_complete(component.model.get_key())) {
+			continue;
+		}
+		std::map<Option<Uint32>, Ref<Graphics::Material>> materials;
+		const Mat4 &world = view.get<TransformComponent>(entity).get_world_matrix();
+		for (const Graphics::Resources::ModelInstance &instance : model->instances) {
+			const Graphics::Resources::ModelPart &part = model->parts[instance.part];
+			auto [material, added] = materials.try_emplace(part.material);
+			if (added) {
+				material->second =
+					library.load<Graphics::Material>(Graphics::model_material_key(model->path, part.material)).get();
+			}
+			Ref<Graphics::Resources::Mesh> mesh(model, part.mesh.get());
+			const Mat4 transform = world * instance.transform;
+			meshes.push_back({
+				.entity = entity,
+				.mesh = mesh,
+				.gpu_mesh = nullptr,
+				.material = material->second,
+				.material_index = 0,
+				.model = transform,
+				.bounds = mesh->get_surface().get_bounds().transformed(transform),
+				.cast_shadows = component.cast_shadows,
+				.receive_shadows = component.receive_shadows,
+			});
+		}
+	}
+}
+
+static void append_emissive_lights(const std::vector<MeshDraw> &meshes, const RenderView &view, F32 exposure,
 								   GpuLightData *lights, Uint32 &light_count) {
 	if (exposure <= 0.F || light_count >= SharedConstants::MAX_LIGHTS) {
 		return;
@@ -447,16 +516,14 @@ static void append_emissive_lights(entt::registry &registry, const RenderView &v
 	const F32 cutoff_lux = K_EMISSIVE_CUTOFF_PIXEL * Math::PI / exposure;
 
 	std::vector<EmissiveLight> found;
-	for (auto entity : registry.view<TransformComponent, MeshComponent, MaterialComponent>()) {
-		const Ref<Graphics::Material> &material = registry.get<MaterialComponent>(entity).material;
-		const MeshComponent &mesh = registry.get<MeshComponent>(entity);
-		if (!material || !mesh.is_valid() || material->get_domain() != Graphics::Shader::ShaderDomain::Lit ||
-			!material->get_data().emit_light || !SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+	for (const MeshDraw &draw : meshes) {
+		const Graphics::Material *material = draw.material.get();
+		if (material == nullptr || material->get_domain() != Graphics::Shader::ShaderDomain::Lit ||
+			!material->get_data().emit_light) {
 			continue;
 		}
-		if (Option<EmissiveLight> light = emissive_light_of(*material, *mesh.data,
-															registry.get<TransformComponent>(entity).get_world_matrix(),
-															view.position, cutoff_lux)) {
+		if (Option<EmissiveLight> light =
+				emissive_light_of(*material, *draw.mesh, draw.model, view.position, cutoff_lux)) {
 			found.push_back(*light);
 		}
 	}
@@ -570,6 +637,18 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 	gpu_frame.main_camera = build_camera_data(primary_view, 0, m_width, m_height);
 
 	auto &registry = scene.get_registry();
+	SceneManagement::VisibilityCache visibility(registry);
+	collect_meshes(registry, visibility, m_ctx, m_meshes);
+	collect_models(registry, visibility, m_meshes);
+	std::vector<Ref<Graphics::Resources::Mesh>> meshes;
+	meshes.reserve(m_meshes.size());
+	for (const MeshDraw &draw : m_meshes) {
+		meshes.push_back(draw.mesh);
+	}
+	const std::vector<Ref<GFX::GfxMesh>> gpu_meshes = m_gpu_meshes.get(m_ctx, meshes);
+	for (Usize i = 0; i < m_meshes.size(); ++i) {
+		m_meshes[i].gpu_mesh = gpu_meshes[i];
+	}
 	{
 		auto view = registry.view<CameraComponent, TransformComponent>();
 		Uint32 count = 0;
@@ -597,7 +676,7 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 			if (light_count >= SharedConstants::MAX_LIGHTS) {
 				break;
 			}
-			if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+			if (!visibility.is_visible(entity)) {
 				continue;
 			}
 			const auto &light = view.get<LightComponent>(entity);
@@ -624,7 +703,7 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 			}
 		}
 	}
-	append_emissive_lights(registry, primary_view, exposure, lights, light_count);
+	append_emissive_lights(m_meshes, primary_view, exposure, lights, light_count);
 	gpu_frame.light_count = light_count;
 
 	GpuShadowData shadow_data{};
@@ -716,7 +795,7 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 	{
 		auto view = registry.view<SkyLightComponent>();
 		for (auto entity : view) {
-			if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+			if (!visibility.is_visible(entity)) {
 				continue;
 			}
 			const auto &sky = view.get<SkyLightComponent>(entity);
@@ -736,7 +815,7 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 		auto view = registry.view<FogComponent>();
 		for (auto entity : view) {
 			const auto &fog = view.get<FogComponent>(entity);
-			if (!fog.active || !SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+			if (!fog.active || !visibility.is_visible(entity)) {
 				continue;
 			}
 			env_data.m_fog_color_density = Vec4(fog.color, Math::max(fog.density, 0.F));
@@ -759,11 +838,31 @@ void SceneFrameData::update(SceneManagement::Scene &scene, float delta_time, Uin
 				break;
 			}
 			auto &comp = mat_view.get<MaterialComponent>(entity);
-			materials[material_count] = surface_of(comp);
+			materials[material_count] = surface_of(comp.material.get());
 			comp.material_index = material_count++;
+		}
+		std::unordered_map<const Graphics::Material *, Uint32> model_materials;
+		for (MeshDraw &draw : m_meshes) {
+			if (!draw.material || registry.all_of<MaterialComponent>(draw.entity)) {
+				continue;
+			}
+			auto [index, added] = model_materials.try_emplace(draw.material.get(), material_count);
+			if (added) {
+				if (material_count >= SharedConstants::MAX_MATERIALS) {
+					model_materials.erase(index);
+					continue;
+				}
+				materials[material_count++] = surface_of(draw.material.get());
+			}
+			draw.material_index = index->second;
 		}
 		if (material_count > 0) {
 			m_material_buffers[frame_slot]->write(materials, sizeof(Graphics::GpuSurfaceData) * material_count);
+		}
+	}
+	for (MeshDraw &draw : m_meshes) {
+		if (const auto *material = registry.try_get<MaterialComponent>(draw.entity)) {
+			draw.material_index = material->material_index;
 		}
 	}
 }

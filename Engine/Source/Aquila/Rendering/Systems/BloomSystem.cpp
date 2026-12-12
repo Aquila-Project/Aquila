@@ -10,16 +10,10 @@
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/MeshPushConstants.h"
 #include "Aquila/Rendering/SceneFrameData.h"
-#include "Aquila/Scene/Components/MaterialComponent.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Visibility.h"
 
 namespace Aquila::Rendering {
 
 using namespace Graphics;
-using namespace SceneManagement::Components;
 
 namespace {
 
@@ -174,16 +168,11 @@ void BloomSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		return;
 	}
 
-	auto &registry = ctx.scene->get_registry();
 	std::unordered_map<Material *, EmissiveBatch> batches;
-	for (auto entity : registry.view<TransformComponent, MeshComponent, MaterialComponent>()) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
-			continue;
-		}
-		const auto &mesh = registry.get<MeshComponent>(entity);
-		const auto &material_component = registry.get<MaterialComponent>(entity);
-		const Ref<Material> &material = material_component.material;
-		if (!mesh.is_valid() || !material || material->get_blend_mode() == BlendMode::Transparent) {
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		const Ref<Material> &material = draw.material;
+		if (!material || material->get_blend_mode() == BlendMode::Transparent ||
+			!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
 		if (const Option<Vec3> emission = material->get_average_emission();
@@ -200,9 +189,9 @@ void BloomSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		batch.pipeline = pipeline;
 		batch.alpha_cutoff = material->get_blend_mode() == BlendMode::Masked ? material->get_data().alpha_cutoff : -1.F;
 		batch.draws.push_back({
-			.mesh = get_or_upload_mesh(mesh.data),
-			.model = registry.get<TransformComponent>(entity).get_world_matrix(),
-			.material_index = material_component.material_index,
+			.mesh = draw.gpu_mesh,
+			.model = draw.model,
+			.material_index = draw.material_index,
 		});
 	}
 	if (batches.empty()) {

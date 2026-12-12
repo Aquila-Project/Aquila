@@ -16,6 +16,14 @@ namespace Aquila::GFX {
 /// The GPU API the rest of the engine uses, on top of the RHI device.
 /// Resources come back as Ref. When the last Ref goes away the GPU side is freed later,
 /// once no frame in flight can use it.
+struct BufferCopy {
+	GfxBuffer &src;
+	GfxBuffer &dst;
+	Uint64 size = 0;
+	Uint64 src_offset = 0;
+	Uint64 dst_offset = 0;
+};
+
 class GfxContext {
   public:
 	static Unique<GfxContext> create(GLFWwindow &window);
@@ -39,6 +47,8 @@ class GfxContext {
 
 	/// Blocks until the copy is done.
 	void copy_buffer(GfxBuffer &src, GfxBuffer &dst, Uint64 size, Uint64 src_offset = 0, Uint64 dst_offset = 0);
+	/// copy_buffer() for many copies at once: one command list, one submit, one wait.
+	void copy_buffers(std::span<const BufferCopy> copies);
 	/// Mip 0 only, tightly packed. Blocks, and leaves the texture in ShaderRead.
 	void upload_texture_data(GfxTexture &dst, const void *data, Uint64 byte_size);
 	/// levels[i] is mip i, tightly packed. Blocks, and leaves the texture in ShaderRead.

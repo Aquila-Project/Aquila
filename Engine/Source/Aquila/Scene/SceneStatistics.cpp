@@ -4,9 +4,8 @@
 #include "Aquila/Scene/Components/LightComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
 #include "Aquila/Scene/Components/MetadataComponent.h"
+#include "Aquila/Scene/Components/ModelComponent.h"
 #include "Aquila/Scene/Scene.h"
-
-#include <bit>
 
 namespace Aquila::SceneManagement {
 
@@ -14,20 +13,9 @@ using namespace Aquila::SceneManagement::Components;
 
 namespace {
 
-using PositionKey = std::array<Uint32, 3>;
-
-PositionKey key_of(const Vec3 &position) {
-	return { std::bit_cast<Uint32>(position.x), std::bit_cast<Uint32>(position.y), std::bit_cast<Uint32>(position.z) };
-}
-
-Uint64 count_unique_positions(const Graphics::Resources::Mesh &mesh) {
-	std::vector<PositionKey> keys;
-	keys.reserve(mesh.get_vertices().size());
-	for (const auto &vertex : mesh.get_vertices()) {
-		keys.push_back(key_of(vertex.pos));
-	}
-	std::ranges::sort(keys);
-	return static_cast<Uint64>(std::ranges::unique(keys).begin() - keys.begin());
+GeometryStatistics geometry_of(const Graphics::Resources::Mesh &mesh) {
+	const Uint32 corners = mesh.has_index_buffer() ? mesh.get_index_count() : mesh.get_vertex_count();
+	return { .vertices = mesh.get_surface().positions, .triangles = corners / 3 };
 }
 
 void add(GeometryStatistics &into, const GeometryStatistics &counts) {
@@ -36,18 +24,6 @@ void add(GeometryStatistics &into, const GeometryStatistics &counts) {
 }
 
 } // namespace
-
-GeometryStatistics StatisticsCollector::geometry_of(const Graphics::Resources::Mesh &mesh) {
-	CachedMesh &cached = m_cache[&mesh];
-	if (cached.vertex_count != mesh.get_vertex_count() || cached.index_count != mesh.get_index_count()) {
-		cached.vertex_count = mesh.get_vertex_count();
-		cached.index_count = mesh.get_index_count();
-		cached.counts.vertices = count_unique_positions(mesh);
-		const Uint32 index_source = mesh.has_index_buffer() ? mesh.get_index_count() : mesh.get_vertex_count();
-		cached.counts.triangles = index_source / 3;
-	}
-	return cached.counts;
-}
 
 SceneStatistics StatisticsCollector::collect(Scene &scene, Entity selected) {
 	SceneStatistics statistics;
@@ -65,10 +41,26 @@ SceneStatistics StatisticsCollector::collect(Scene &scene, Entity selected) {
 		}
 		++statistics.meshes;
 
-		const GeometryStatistics counts = geometry_of(*mesh_component.data);
+		const GeometryStatistics counts = geometry_of(*mesh_component.mesh.get());
 		add(statistics.total, counts);
 		if (has_selection && handle == selected.get_handle()) {
 			add(statistics.selected, counts);
+		}
+	}
+
+	for (auto [handle, model_component] : registry.view<ModelComponent>().each()) {
+		const Ref<Graphics::Resources::Model> model = model_component.model.get();
+		if (!model || !Assets::AssetLibrary::get()->is_complete(model_component.model.get_key())) {
+			continue;
+		}
+		const bool is_selected = has_selection && handle == selected.get_handle();
+		for (const Graphics::Resources::ModelInstance &instance : model->instances) {
+			++statistics.meshes;
+			const GeometryStatistics counts = geometry_of(*model->parts[instance.part].mesh);
+			add(statistics.total, counts);
+			if (is_selected) {
+				add(statistics.selected, counts);
+			}
 		}
 	}
 

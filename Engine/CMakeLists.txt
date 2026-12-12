@@ -72,6 +72,7 @@ target_compile_definitions(Luau.VM PUBLIC LUA_VECTOR_SIZE=4)
 
 add_subdirectory(Source/Aquila/Foundation)
 add_subdirectory(Source/Aquila/Platform)
+add_subdirectory(Source/Aquila/Assets)
 add_subdirectory(Source/Aquila/Application)
 add_subdirectory(Source/Aquila/RHI)
 add_subdirectory(Source/Aquila/GFX)
@@ -89,7 +90,7 @@ if (AQUILA_BUILD_TESTS)
     add_subdirectory(Tests)
 endif ()
 
-set(AQUILA_ENGINE_MODULES Foundation Platform RHI GFX Graphics Scene Rendering Application UI Scripting Player)
+set(AQUILA_ENGINE_MODULES Foundation Platform Assets RHI GFX Graphics Scene Rendering Application UI Scripting Player)
 
 if (AQUILA_SHARED_ENGINE)
     set(AQUILA_RUNTIME_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/AquilaRuntime.cpp)

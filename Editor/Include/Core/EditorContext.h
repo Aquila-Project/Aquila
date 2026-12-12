@@ -120,6 +120,10 @@ class EditorContext {
 
 	/// Selects it too.
 	Aquila::SceneManagement::Entity create_entity(Aquila::SceneManagement::Entity parent = {});
+	/// Puts a file in the scene through its AssetType's add_to_scene (a model becomes its entity tree) and selects
+	/// what it made.
+	/// @return null when the file's type can't go in a scene or it failed
+	Aquila::SceneManagement::Entity add_to_scene(const std::string &path, Aquila::SceneManagement::Entity parent = {});
 	/// Clears the selection when it or one of its parents is selected, fires on_entity_destroying,
 	/// then destroys it with its children. Always delete entities through this.
 	void destroy_entity(Aquila::SceneManagement::Entity entity);

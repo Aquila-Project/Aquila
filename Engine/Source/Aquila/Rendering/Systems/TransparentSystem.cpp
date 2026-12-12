@@ -2,21 +2,15 @@
 #include "Aquila/Foundation/FrameScheduler.h"
 #include "Aquila/GFX/GfxCommandList.h"
 #include "Aquila/GFX/GfxContext.h"
+#include "Aquila/Graphics/Material/Material.h"
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/MeshPushConstants.h"
 #include "Aquila/Rendering/SceneFrameData.h"
-#include "Aquila/Scene/Components/MaterialComponent.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
-#include "Aquila/Scene/DefaultScenes.h"
-#include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Visibility.h"
 
 namespace Aquila::Rendering {
 
-using namespace SceneManagement::Components;
 using namespace Graphics;
 
 void TransparentSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
@@ -33,33 +27,25 @@ void TransparentSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 		F32 distance = 0.F;
 	};
 
-	auto &registry = ctx.scene->get_registry();
 	std::vector<Draw> draws;
 	bool animated = false;
-	auto view = registry.view<TransformComponent, MeshComponent, MaterialComponent>();
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		const Ref<Material> &material = draw.material;
+		if (!material || material->get_blend_mode() != BlendMode::Transparent ||
+			material->get_domain() == Shader::ShaderDomain::Fullscreen) {
 			continue;
 		}
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid()) {
+		animated = animated || material->uses_time();
+		if (!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
-		auto &material = view.get<MaterialComponent>(entity);
-		SceneManagement::ensure_material(material, *m_ctx);
-		if (!material.material || material.material->get_blend_mode() != BlendMode::Transparent ||
-			material.material->get_domain() == Shader::ShaderDomain::Fullscreen) {
-			continue;
-		}
-		animated = animated || material.material->uses_time();
-		const Mat4 model = view.get<TransformComponent>(entity).get_world_matrix();
-		const Vec3 offset = Vec3(model[3]) - ctx.camera_position;
+		const Vec3 offset = Vec3(draw.model[3]) - ctx.camera_position;
 		draws.push_back({
-			.material = material.material,
-			.gpu_mesh = get_or_upload_mesh(mesh.data),
-			.model = model,
-			.material_index = material.material_index,
-			.receives_shadows = static_cast<Uint32>(mesh.receive_shadows),
+			.material = material,
+			.gpu_mesh = draw.gpu_mesh,
+			.model = draw.model,
+			.material_index = draw.material_index,
+			.receives_shadows = static_cast<Uint32>(draw.receive_shadows),
 			.distance = glm::dot(offset, offset),
 		});
 	}

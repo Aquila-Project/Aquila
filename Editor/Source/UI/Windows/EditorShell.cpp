@@ -42,6 +42,12 @@ void EditorShell::define_behaviour() {
 		}
 	}
 	m_status.build(&root());
+	m_loading_box.build(
+		root(), [this](std::string_view component, View &parent) { return create(component, parent); },
+		[this](const std::string &path) {
+			const AssetType *type = m_context.asset_types.find_for_path(path);
+			return m_context.icon(type != nullptr ? type->icon : std::string("file"));
+		});
 }
 
 void EditorShell::add_window_entries() {
@@ -83,4 +89,8 @@ void EditorShell::update_status(const Aquila::SceneManagement::SceneStatistics &
 	m_status.update(statistics, selected_name);
 }
 
+void EditorShell::update_loading(const LoadingState &loading) {
+	m_status.update_loading(loading);
+	m_loading_box.update(loading);
+}
 }

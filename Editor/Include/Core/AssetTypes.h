@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Aquila/Scene/Entity.h"
 #include "Aquila/UI/Widgets/Inspectable.h"
 
 namespace Editor {
@@ -20,6 +21,12 @@ struct AssetType {
 	Delegate<void(const std::string &path)> open{};
 	/// Nullopt when the file can't be shown. Not set: clicking the file leaves the inspector alone.
 	Delegate<Option<Aquila::UI::Core::Inspectable>(const std::string &path, EditorContext &context)> inspect{};
+	/// Content browser "Add to Scene" and drops on the hierarchy, `parent` is null for the top level. Call it
+	/// through EditorContext::add_to_scene. Not set: the file can't go in a scene.
+	/// @return what it made, a null Entity when it couldn't (and logged why)
+	Delegate<Aquila::SceneManagement::Entity(const std::string &path, Aquila::SceneManagement::Entity parent,
+											 EditorContext &context)>
+		add_to_scene{};
 };
 
 /// Content browser, thumbnails, asset slots and the inspector all read this.

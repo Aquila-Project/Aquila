@@ -1,4 +1,5 @@
 #pragma once
+#include "Aquila/Foundation/Math/Geometry/Frustum.h"
 #include "Aquila/Foundation/PrimitiveTypes.h"
 #include "Aquila/Graphics/RenderGraph/RGTypes.h"
 #include "Aquila/Rendering/LightData.h"
@@ -29,6 +30,8 @@ struct FrameContext {
 	Mat4 view = Mat4(1.F);
 	Mat4 projection = Mat4(1.F);
 	Mat4 view_projection = Mat4(1.F);
+	/// Of `view_projection`, for culling SceneFrameData::get_meshes(). Keeps everything when there's no camera.
+	Math::Geometry::Frustum::Frustum camera_frustum;
 	Vec3 camera_position = {};
 	/// The primary camera's emissive glow.
 	bool bloom = false;

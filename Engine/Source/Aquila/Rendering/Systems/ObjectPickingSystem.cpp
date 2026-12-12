@@ -1,6 +1,5 @@
 #include "Aquila/Rendering/Systems/ObjectPickingSystem.h"
 #include "Aquila/Foundation/EnginePaths.h"
-#include "Aquila/Scene/Visibility.h"
 #include "Aquila/Graphics/RenderGraph/RGTypes.h"
 #include "Aquila/RHI/Vulkan/VulkanShaderCompiler.h"
 #include "Aquila/Rendering/FrameContext.h"
@@ -10,15 +9,12 @@
 #include "Aquila/Graphics/RenderGraph/RGGraph.h"
 #include "Aquila/Graphics/RenderGraph/RGPassBuilder.h"
 #include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
 #include "Aquila/Foundation/SharedConstants.h"
 #include "Aquila/Foundation/FrameScheduler.h"
 
 namespace Aquila::Rendering {
 
 using namespace Graphics;
-using namespace SceneManagement::Components;
 
 using Aquila::Foundation::EnginePaths::shaders_dir;
 
@@ -151,10 +147,6 @@ void ObjectPickingSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) 
 		return;
 	}
 
-	auto &registry = ctx.scene->get_registry();
-
-	auto view = registry.view<TransformComponent, MeshComponent>();
-
 	struct DrawCall {
 		Ref<GFX::GfxMesh> gpu_mesh;
 		Mat4 model;
@@ -163,19 +155,12 @@ void ObjectPickingSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) 
 
 	std::vector<DrawCall> draw_calls;
 
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(registry, entity)) {
-			continue;
-		}
-		auto &transform = view.get<TransformComponent>(entity);
-
-		auto &mesh = view.get<MeshComponent>(entity);
-
-		if (!mesh.is_valid()) {
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		if (!ctx.camera_frustum.intersects(draw.bounds)) {
 			continue;
 		}
 
-		auto gpu_mesh = get_or_upload_mesh(mesh.data);
+		auto gpu_mesh = draw.gpu_mesh;
 
 		if (!gpu_mesh) {
 			continue;
@@ -183,8 +168,8 @@ void ObjectPickingSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) 
 
 		draw_calls.push_back({
 			.gpu_mesh = gpu_mesh,
-			.model = transform.get_world_matrix(),
-			.object_id = static_cast<Uint32>(entity) + 1,
+			.model = draw.model,
+			.object_id = static_cast<Uint32>(draw.entity) + 1,
 		});
 	}
 

@@ -24,7 +24,7 @@ Ref<Mesh> make_cube(const char *name) {
 
 Entity add_cube(Scene &scene, const char *name, const Ref<Mesh> &mesh) {
 	Entity entity = scene.get_entity_manager()->create_entity(name);
-	entity.add_component<MeshComponent>().set_mesh(mesh);
+	entity.add_component<MeshComponent>().set_mesh(Assets::AssetRef<Mesh>::from_value(mesh));
 	return entity;
 }
 

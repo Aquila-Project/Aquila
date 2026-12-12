@@ -153,6 +153,7 @@ class Application : public Rendering::IRenderWindowHost {
 
 	EngineContext m_engine_context{ *this };
 	Foundation::ServiceRegistry m_services;
+	std::vector<Foundation::Registration> m_asset_types;
 	std::vector<Unique<IModule>> m_modules;
 	bool m_modules_attached = false;
 	Usize m_attached_modules = 0;

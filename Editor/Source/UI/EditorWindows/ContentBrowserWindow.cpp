@@ -1,5 +1,6 @@
 #include "UI/EditorWindows/ContentBrowserWindow.h"
 
+#include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Foundation/FrameScheduler.h"
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/SharedConstants.h"
@@ -28,6 +29,14 @@ namespace {
 
 constexpr std::string_view K_ROOT = Aquila::SharedConstants::PROJECT_CONTENT_DIR;
 constexpr std::chrono::milliseconds K_DOUBLE_CLICK{ 400 };
+constexpr std::string_view K_SUMMARY_EXTENSION = ".aqimport";
+
+void move_summary(VirtualFileSystem &vfs, const std::string &from, const std::string &to) {
+	const std::string summary = Aquila::Assets::ImportCache::summary_path(from);
+	if (vfs.exists(summary) && !vfs.rename_file(summary, Aquila::Assets::ImportCache::summary_path(to))) {
+		AQUILA_LOG_WARNING("ContentBrowserWindow: could not move {} along with its file", summary);
+	}
+}
 
 const AssetPayload *movable_asset(const DragState &state, std::string_view folder) {
 	const auto *asset = std::any_cast<AssetPayload>(&state.payload);
@@ -161,7 +170,7 @@ void ContentBrowserWindow::build_grid() {
 	auto *vfs = VirtualFileSystem::get();
 	std::vector<Tile> tiles;
 	for (std::string &name : vfs->list_directory(m_directory)) {
-		if (name.starts_with('.')) {
+		if (name.starts_with('.') || name.ends_with(K_SUMMARY_EXTENSION)) {
 			continue;
 		}
 		std::string path = m_directory + "/" + name;
@@ -274,9 +283,20 @@ void ContentBrowserWindow::open_item_menu(const std::string &path, Vec2 position
 	m_last_press = {};
 	select(path);
 	m_menu->clear_items();
-	if (const AssetType *type = context().asset_types.find_for_path(path); type != nullptr && type->open) {
-		m_menu->add_item("Open", {}, context().icon(type->icon), [open = type->open, path] { open(path); });
+	if (const AssetType *type = context().asset_types.find_for_path(path);
+		type != nullptr && (type->open || type->add_to_scene)) {
+		if (type->open) {
+			m_menu->add_item("Open", {}, context().icon(type->icon), [open = type->open, path] { open(path); });
+		}
+		if (type->add_to_scene) {
+			m_menu->add_item("Add to Scene", {}, context().icon(type->icon),
+							 [this, path] { context().add_to_scene(path); });
+		}
 		m_menu->add_separator();
+	}
+	if (Aquila::Assets::AssetLibrary::get()->find_importer(path) != nullptr) {
+		m_menu->add_item("Reimport", {}, context().icon("refresh-cw"),
+						 [path] { Aquila::Assets::AssetLibrary::get()->reimport(path); });
 	}
 	m_menu->add_item("Rename", "F2", context().icon("pencil"), [this, path] { begin_rename(path); });
 	m_menu->add_item("Delete", "Del", context().icon("trash"),
@@ -299,9 +319,13 @@ void ContentBrowserWindow::confirm_delete(const std::string &path, Vec2 position
 
 void ContentBrowserWindow::remove(const std::string &path) {
 	auto *vfs = VirtualFileSystem::get();
-	const bool removed = vfs->is_directory(path) ? vfs->delete_directory(path, true) : vfs->delete_file_aq(path);
+	const bool folder = vfs->is_directory(path);
+	const bool removed = folder ? vfs->delete_directory(path, true) : vfs->delete_file_aq(path);
 	if (!removed) {
 		AQUILA_LOG_WARNING("ContentBrowserWindow: could not delete {}", path);
+	} else if (const std::string summary = Aquila::Assets::ImportCache::summary_path(path);
+			   !folder && vfs->exists(summary)) {
+		vfs->delete_file_aq(summary);
 	}
 	navigate(m_directory);
 }
@@ -330,6 +354,7 @@ void ContentBrowserWindow::move(const std::string &path, const std::string &fold
 		AQUILA_LOG_WARNING("ContentBrowserWindow: could not move {} to {}", path, folder);
 		return;
 	}
+	move_summary(*vfs, path, target);
 	if (context().selection.get_asset() == path) {
 		context().selection.select_asset(target);
 	}
@@ -364,6 +389,7 @@ void ContentBrowserWindow::rename(const std::string &path, const std::string &na
 		AQUILA_LOG_WARNING("ContentBrowserWindow: could not rename {}", path);
 		return;
 	}
+	move_summary(*vfs, path, target);
 	m_selected = target;
 }
 

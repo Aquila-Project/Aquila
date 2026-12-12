@@ -11,12 +11,14 @@
 #include "Aquila/Scene/Components/MaterialComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
 #include "Aquila/Scene/Components/MetadataComponent.h"
+#include "Aquila/Scene/Components/ModelComponent.h"
+#include "Aquila/Scene/Components/UnpackedModelComponent.h"
 #include "Aquila/Scene/Components/SceneNodeComponent.h"
 #include "Aquila/Scene/Components/SkyLightComponent.h"
 #include "Aquila/Scene/Components/ScriptComponent.h"
 #include "Aquila/Scene/Components/TransformComponent.h"
 #include "Aquila/Scene/EntityManager.h"
-#include "Aquila/Graphics/Resources/MeshLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 
 namespace Aquila::SceneManagement {
@@ -140,8 +142,13 @@ nlohmann::ordered_json mesh_source_to_json(const MeshSource &source) {
 		}
 		return { { "type", "procedural" }, { "generator", source.generator }, { "params", params } };
 	}
-	case MeshSourceKind::Asset:
-		return { { "type", "asset" }, { "path", source.path } };
+	case MeshSourceKind::Asset: {
+		nlohmann::ordered_json json = { { "type", "asset" }, { "path", source.path } };
+		if (source.mesh_index) {
+			json["mesh"] = *source.mesh_index;
+		}
+		return json;
+	}
 	case MeshSourceKind::None:
 		break;
 	}
@@ -169,7 +176,10 @@ Option<MeshSource> mesh_source_from_json(const nlohmann::ordered_json &mesh_json
 		return MeshSource::procedural(source.value("generator", ""), std::move(params));
 	}
 	if (type == "asset") {
-		return MeshSource::asset(source.value("path", ""));
+		const auto mesh = source.find("mesh");
+		return MeshSource::asset(
+			source.value("path", ""),
+			mesh != source.end() && mesh->is_number_unsigned() ? Option<Uint32>(mesh->get<Uint32>()) : std::nullopt);
 	}
 	return std::nullopt;
 }
@@ -561,8 +571,8 @@ bool Scene::serialize(const std::string &filepath) {
 		if (entity.has_component<Components::MeshComponent>()) {
 			auto &mesh = entity.get_component<Components::MeshComponent>();
 			nlohmann::ordered_json mesh_json = nlohmann::ordered_json::object();
-			if (mesh.data && mesh.data->get_source().kind != MeshSourceKind::None) {
-				mesh_json["source"] = mesh_source_to_json(mesh.data->get_source());
+			if (const MeshSource source = mesh.get_source(); source.kind != MeshSourceKind::None) {
+				mesh_json["source"] = mesh_source_to_json(source);
 			}
 			mesh_json["cast_shadows"] = mesh.cast_shadows;
 			mesh_json["receive_shadows"] = mesh.receive_shadows;
@@ -644,6 +654,21 @@ bool Scene::serialize(const std::string &filepath) {
 				{ "tint", { tint.x, tint.y, tint.z } },
 				{ "render_skybox", sky.get_render_skybox() },
 				{ "skybox_lod", sky.get_skybox_lod() },
+			};
+		}
+
+		if (entity.has_component<Components::UnpackedModelComponent>()) {
+			entity_json["components"]["model_component"] = {
+				{ "path", entity.get_component<Components::UnpackedModelComponent>().path },
+			};
+		}
+
+		if (entity.has_component<Components::ModelComponent>()) {
+			const auto &model = entity.get_component<Components::ModelComponent>();
+			entity_json["components"]["model"] = {
+				{ "path", model.get_path() },
+				{ "cast_shadows", model.cast_shadows },
+				{ "receive_shadows", model.receive_shadows },
 			};
 		}
 
@@ -822,9 +847,7 @@ bool Scene::deserialize(const std::string &filepath) {
 			auto &mesh_comp = entity.get_or_emplace<Components::MeshComponent>();
 
 			if (Option<MeshSource> source = mesh_source_from_json(mesh_json)) {
-				if (Ref<Graphics::Resources::Mesh> mesh = Graphics::Resources::MeshLibrary::instance().load(*source)) {
-					mesh_comp.set_mesh(mesh);
-				}
+				mesh_comp.set_mesh(Assets::AssetLibrary::get()->load<Graphics::Resources::Mesh>(source->to_key()));
 			}
 
 			mesh_comp.cast_shadows = mesh_json.value("cast_shadows", true);
@@ -946,6 +969,21 @@ bool Scene::deserialize(const std::string &filepath) {
 			}
 
 			sky_light.set_render_skybox(sky_light_json.value("render_skybox", true));
+		}
+
+		if (components.contains("model_component")) {
+			entity.add_or_replace_component<Components::UnpackedModelComponent>(Components::UnpackedModelComponent{
+				.path = components["model_component"].value("path", std::string()),
+			});
+		}
+
+		if (components.contains("model")) {
+			const auto &model_json = components["model"];
+			entity.add_or_replace_component<Components::ModelComponent>();
+			auto &model = entity.get_component<Components::ModelComponent>();
+			model.set_path(model_json.value("path", std::string()));
+			model.cast_shadows = model_json.value("cast_shadows", true);
+			model.receive_shadows = model_json.value("receive_shadows", true);
 		}
 
 		if (components.contains("fullscreen_effect_component")) {

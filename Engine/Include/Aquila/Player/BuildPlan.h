@@ -66,6 +66,8 @@ struct BuildStep {
 	std::string source;
 	std::string target;
 	std::string content;
+	/// CopyDirectory: names of entries at the top of `source` that aren't copied.
+	std::vector<std::string> skip;
 };
 
 struct BuildPlan {

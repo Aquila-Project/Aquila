@@ -44,7 +44,7 @@ void VulkanGPUMesh::upload_vertex_buffer(const std::vector<Vertex> &vertices) {
 	VkDeviceSize size = sizeof(Vertex) * vertices.size();
 
 	auto staging = m_device.CreateBuffer<MemoryDomain::CpuToGpu>(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-																   (m_debug_name + "_VtxStaging").c_str());
+																 (m_debug_name + "_VtxStaging").c_str());
 
 	memcpy(staging.mapped_ptr, vertices.data(), size);
 
@@ -52,7 +52,7 @@ void VulkanGPUMesh::upload_vertex_buffer(const std::vector<Vertex> &vertices) {
 		size, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, (m_debug_name + "_Vtx").c_str());
 
 	m_device.execute_transfer_commands([&](VkCommandBuffer cmd) {
-		VkBufferCopy copy{ 0, 0, size };
+		VkBufferCopy copy{ .srcOffset = 0, .dstOffset = 0, .size = size };
 		vkCmdCopyBuffer(cmd, staging.buffer, m_vertex_allocation.buffer, 1, &copy);
 	});
 
@@ -63,7 +63,7 @@ void VulkanGPUMesh::upload_index_buffer(const std::vector<Uint32> &indices) {
 	VkDeviceSize size = sizeof(Uint32) * indices.size();
 
 	auto staging = m_device.CreateBuffer<MemoryDomain::CpuToGpu>(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-																   (m_debug_name + "_IdxStaging").c_str());
+																 (m_debug_name + "_IdxStaging").c_str());
 
 	memcpy(staging.mapped_ptr, indices.data(), size);
 
@@ -71,7 +71,7 @@ void VulkanGPUMesh::upload_index_buffer(const std::vector<Uint32> &indices) {
 		size, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, (m_debug_name + "_Idx").c_str());
 
 	m_device.execute_transfer_commands([&](VkCommandBuffer cmd) {
-		VkBufferCopy copy{ 0, 0, size };
+		VkBufferCopy copy{ .srcOffset = 0, .dstOffset = 0, .size = size };
 		vkCmdCopyBuffer(cmd, staging.buffer, m_index_allocation.buffer, 1, &copy);
 	});
 

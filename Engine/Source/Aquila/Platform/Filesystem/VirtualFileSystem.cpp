@@ -23,7 +23,7 @@ std::string VirtualFileSystem::normalize_path(const std::string &path) {
 	return normalized;
 }
 
-MountPoint *VirtualFileSystem::find_mount_point(const std::string &virtual_path, std::string &relative_path) {
+Option<MountPoint> VirtualFileSystem::find_mount_point(const std::string &virtual_path, std::string &relative_path) {
 	std::shared_lock<std::shared_mutex> lock(m_mount_points_mutex);
 
 	std::string normalized_path = normalize_path(virtual_path);
@@ -40,11 +40,11 @@ MountPoint *VirtualFileSystem::find_mount_point(const std::string &virtual_path,
 				continue;
 			}
 
-			return &mount;
+			return mount;
 		}
 	}
 
-	return nullptr;
+	return std::nullopt;
 }
 
 bool VirtualFileSystem::mount(const std::string &virtual_path, Ref<IFileSystem> file_system, int priority,
@@ -99,8 +99,8 @@ bool VirtualFileSystem::unmount(const std::string &virtual_path) {
 Unique<VirtualFile> VirtualFileSystem::open_file(const std::string &virtual_path, AccessMode access_mode,
 												 OpenMode open_mode) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
-	if (mount == nullptr) {
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
+	if (!mount) {
 		return nullptr;
 	}
 
@@ -115,9 +115,9 @@ Unique<VirtualFile> VirtualFileSystem::open_file(const std::string &virtual_path
 }
 bool VirtualFileSystem::exists(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return false;
 	}
 	return mount->file_system->file_exists(relative_path);
@@ -125,9 +125,9 @@ bool VirtualFileSystem::exists(const std::string &virtual_path) {
 
 std::vector<std::string> VirtualFileSystem::list_directory(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return {};
 	}
 	return mount->file_system->dir_list(relative_path);
@@ -135,9 +135,9 @@ std::vector<std::string> VirtualFileSystem::list_directory(const std::string &vi
 
 bool VirtualFileSystem::is_directory(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return false;
 	}
 	return mount->file_system->dir_exists(relative_path);
@@ -145,9 +145,9 @@ bool VirtualFileSystem::is_directory(const std::string &virtual_path) {
 
 Int64 VirtualFileSystem::get_file_size(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return -1;
 	}
 	return mount->file_system->file_get_size(relative_path);
@@ -155,9 +155,9 @@ Int64 VirtualFileSystem::get_file_size(const std::string &virtual_path) {
 
 Uint64 VirtualFileSystem::get_last_write_time(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return 0;
 	}
 	return mount->file_system->file_get_last_write_time(relative_path);
@@ -165,20 +165,31 @@ Uint64 VirtualFileSystem::get_last_write_time(const std::string &virtual_path) {
 
 bool VirtualFileSystem::create_dir(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if ((mount == nullptr) || mount->read_only || mount->file_system->is_read_only()) {
+	if (!mount || mount->read_only || mount->file_system->is_read_only()) {
 		return false;
 	}
 
 	return mount->file_system->dir_create(relative_path);
 }
 
+bool VirtualFileSystem::create_directories(const std::string &virtual_path) {
+	const std::string normalized = normalize_path(virtual_path);
+	for (Usize slash = normalized.find('/', 1); slash != std::string::npos; slash = normalized.find('/', slash + 1)) {
+		const std::string parent = normalized.substr(0, slash);
+		if (!is_directory(parent)) {
+			create_dir(parent);
+		}
+	}
+	return is_directory(normalized) || create_dir(normalized);
+}
+
 bool VirtualFileSystem::delete_file_aq(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if ((mount == nullptr) || mount->read_only || mount->file_system->is_read_only()) {
+	if (!mount || mount->read_only || mount->file_system->is_read_only()) {
 		return false;
 	}
 
@@ -198,9 +209,9 @@ std::string VirtualFileSystem::unique_path(const std::string &directory, std::st
 
 bool VirtualFileSystem::delete_directory(const std::string &virtual_path, bool recursive) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if ((mount == nullptr) || mount->read_only || mount->file_system->is_read_only()) {
+	if (!mount || mount->read_only || mount->file_system->is_read_only()) {
 		return false;
 	}
 
@@ -210,13 +221,13 @@ bool VirtualFileSystem::delete_directory(const std::string &virtual_path, bool r
 
 bool VirtualFileSystem::rename_file(const std::string &old_virtual_path, const std::string &new_virtual_path) {
 	std::string old_relative_path;
-	MountPoint *old_mount = find_mount_point(old_virtual_path, old_relative_path);
+	const Option<MountPoint> old_mount = find_mount_point(old_virtual_path, old_relative_path);
 
 	std::string new_relative_path;
-	MountPoint *new_mount = find_mount_point(new_virtual_path, new_relative_path);
+	const Option<MountPoint> new_mount = find_mount_point(new_virtual_path, new_relative_path);
 
 	// Both paths must be on the same mount point
-	if ((old_mount == nullptr) || (new_mount == nullptr) || old_mount != new_mount) {
+	if (!old_mount || !new_mount || old_mount->file_system != new_mount->file_system) {
 		return false;
 	}
 
@@ -229,12 +240,12 @@ bool VirtualFileSystem::rename_file(const std::string &old_virtual_path, const s
 
 bool VirtualFileSystem::copy_file_a(const std::string &src_virtual_path, const std::string &dst_virtual_path) {
 	std::string src_relative_path;
-	MountPoint *src_mount = find_mount_point(src_virtual_path, src_relative_path);
+	const Option<MountPoint> src_mount = find_mount_point(src_virtual_path, src_relative_path);
 
 	std::string dst_relative_path;
-	MountPoint *dst_mount = find_mount_point(dst_virtual_path, dst_relative_path);
+	const Option<MountPoint> dst_mount = find_mount_point(dst_virtual_path, dst_relative_path);
 
-	if ((src_mount == nullptr) || (dst_mount == nullptr)) {
+	if (!src_mount || !dst_mount) {
 		return false;
 	}
 
@@ -243,7 +254,7 @@ bool VirtualFileSystem::copy_file_a(const std::string &src_virtual_path, const s
 	}
 
 	// If same mount, use native copy if available
-	if (src_mount == dst_mount) {
+	if (src_mount->file_system == dst_mount->file_system) {
 		return src_mount->file_system->file_copy(src_relative_path, dst_relative_path);
 	}
 
@@ -269,9 +280,9 @@ bool VirtualFileSystem::copy_file_a(const std::string &src_virtual_path, const s
 
 bool VirtualFileSystem::write_text_file(const std::string &virtual_path, const std::string &content) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if ((mount == nullptr) || mount->read_only || mount->file_system->is_read_only()) {
+	if (!mount || mount->read_only || mount->file_system->is_read_only()) {
 		return false;
 	}
 
@@ -289,8 +300,8 @@ bool VirtualFileSystem::write_text_file(const std::string &virtual_path, const s
 
 Option<std::string> VirtualFileSystem::to_native_path(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
-	if (mount == nullptr) {
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
+	if (!mount) {
 		return std::nullopt;
 	}
 	return mount->file_system->native_path(relative_path);
@@ -298,9 +309,9 @@ Option<std::string> VirtualFileSystem::to_native_path(const std::string &virtual
 
 std::string VirtualFileSystem::read_text_file(const std::string &virtual_path) {
 	std::string relative_path;
-	MountPoint *mount = find_mount_point(virtual_path, relative_path);
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
 
-	if (mount == nullptr) {
+	if (!mount) {
 		return "";
 	}
 
@@ -318,6 +329,33 @@ std::string VirtualFileSystem::read_text_file(const std::string &virtual_path) {
 	const Usize bytes_read = file->read(reinterpret_cast<Uint8 *>(result.data()), static_cast<Usize>(size));
 	result.resize(bytes_read);
 	return result;
+}
+
+Option<std::vector<Uint8>> VirtualFileSystem::read_file(const std::string &virtual_path) {
+	std::string relative_path;
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
+	if (!mount) {
+		return std::nullopt;
+	}
+	auto file = mount->file_system->file_open(relative_path, AccessMode::Read, OpenMode::Binary);
+	if (!file) {
+		return std::nullopt;
+	}
+	std::vector<Uint8> bytes(static_cast<Usize>(std::max<Int64>(file->size(), 0)));
+	if (file->read(bytes.data(), bytes.size()) != bytes.size()) {
+		return std::nullopt;
+	}
+	return bytes;
+}
+
+bool VirtualFileSystem::write_file(const std::string &virtual_path, std::span<const Uint8> bytes) {
+	std::string relative_path;
+	const Option<MountPoint> mount = find_mount_point(virtual_path, relative_path);
+	if (!mount || mount->read_only || mount->file_system->is_read_only()) {
+		return false;
+	}
+	auto file = mount->file_system->file_open(relative_path, AccessMode::Write, OpenMode::Binary);
+	return file && file->write(bytes.data(), bytes.size()) == bytes.size();
 }
 
 std::vector<std::string> VirtualFileSystem::get_mount_points() const {

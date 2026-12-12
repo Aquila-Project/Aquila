@@ -4,6 +4,7 @@
 #include "Aquila/GFX/GfxDescriptorSet.h"
 #include "Aquila/GFX/GfxContext.h"
 #include "Aquila/Foundation/Macros.h"
+#include "Aquila/Graphics/Texture/MipChain.h"
 
 namespace Aquila::Graphics {
 
@@ -249,6 +250,38 @@ Ref<Material> MaterialFactory::make(GFX::GfxContext &ctx, Entry &entry, const st
 
 	entry.instances.push_back({ .material = mat, .info = info });
 	return mat;
+}
+
+Ref<Material> MaterialFactory::create_with_fallback(GFX::GfxContext &ctx, const MaterialData &data) {
+	if (Ref<Material> material = create(ctx, data)) {
+		return material;
+	}
+	AQUILA_LOG_WARNING("Material: '{}' doesn't compile, drawing with {} until it does", data.shader, STANDARD_SHADER);
+	MaterialData fallback = data;
+	fallback.shader = std::string(STANDARD_SHADER);
+	Ref<Material> material = create(ctx, fallback);
+	if (material) {
+		material->apply(data);
+	}
+	return material;
+}
+
+GFX::GfxTexture &MaterialFactory::get_default_texture(GFX::GfxContext &ctx, DefaultTexture kind) {
+	Ref<GFX::GfxTexture> &slot = m_default_textures[static_cast<Usize>(kind)];
+	if (!slot) {
+		std::array<Uint8, 4> pixel{ 255, 255, 255, 255 };
+		if (kind == DefaultTexture::Black) {
+			pixel = { 0, 0, 0, 255 };
+		} else if (kind == DefaultTexture::FlatNormal) {
+			pixel = { 128, 128, 255, 255 };
+		} else if (kind == DefaultTexture::Gray) {
+			pixel = { 128, 128, 128, 255 };
+		}
+		const Texture::MipChain chain{ .width = 1, .height = 1, .levels = { { pixel.begin(), pixel.end() } } };
+		slot = Texture::upload_mip_chain(ctx, chain, RHI::TextureFormat::RGBA8, RHI::SamplerDesc::texture2_d(),
+										 "DefaultMaterialTexture");
+	}
+	return *slot;
 }
 
 Ref<Material> MaterialFactory::create(GFX::GfxContext &ctx, const MaterialData &data) {

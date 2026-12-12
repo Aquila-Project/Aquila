@@ -34,6 +34,15 @@ class HierarchyTreeView : public Aquila::UI::Core::TreeView {
 	void set_entity_icons(const EntityIcons &icons);
 	void refresh_node_icon(HierarchyTreeNode *node);
 	void apply_filter(const std::string &query);
+	/// Which content browser files a drop takes. `entity` is null for the empty space under the rows.
+	void
+	set_asset_filter(Delegate<bool(Aquila::SceneManagement::Entity, const Aquila::UI::Core::AssetPayload &)> filter) {
+		m_asset_filter = std::move(filter);
+	}
+	[[nodiscard]] bool accepts_asset(Aquila::SceneManagement::Entity entity,
+									 const Aquila::UI::Core::AssetPayload &asset) const {
+		return m_asset_filter && m_asset_filter(entity, asset);
+	}
 
 	[[nodiscard]] HierarchyTreeNode *find_node_for_entity(Aquila::SceneManagement::Entity entity) const;
 	[[nodiscard]] const std::unordered_map<HierarchyTreeNode *, Aquila::SceneManagement::Entity> &get_nodes() const {
@@ -54,6 +63,7 @@ class HierarchyTreeView : public Aquila::UI::Core::TreeView {
 	[[nodiscard]] Aquila::GFX::GfxTexture *icon_for(Aquila::SceneManagement::Entity entity) const;
 
 	EntityIcons m_icons;
+	Delegate<bool(Aquila::SceneManagement::Entity, const Aquila::UI::Core::AssetPayload &)> m_asset_filter;
 	Aquila::SceneManagement::EntityManager &m_entity_manager;
 	std::string m_components_file;
 	std::unordered_map<HierarchyTreeNode *, Aquila::SceneManagement::Entity> m_node_entity_map;

@@ -3,9 +3,8 @@
 #include "Aquila/Foundation/Math/Math.h"
 #include "Aquila/Foundation/ServiceRegistry.h"
 #include "Aquila/Foundation/Text/StringUtils.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
 #include "Aquila/Graphics/Shader/ShaderHotReload.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
+#include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Scripting/LuauConfig.h"
 #include "Aquila/Scripting/ScriptApi.h"
 #include "Core/AssetThumbnails.h"
@@ -182,8 +181,7 @@ void EditorModule::open_project_launcher() {
 void EditorModule::enter_editor(const ProjectInfo &project) {
 	AQUILA_LOG_INFO("EditorModule: opening project '{}' ({})", project.name, project.directory);
 
-	Aquila::Graphics::MaterialAssets::get()->clear();
-	Aquila::Graphics::TextureLibrary::get()->clear();
+	Aquila::Assets::AssetLibrary::get()->clear();
 	if (m_thumbnails) {
 		m_thumbnails->clear();
 	}
@@ -194,6 +192,7 @@ void EditorModule::enter_editor(const ProjectInfo &project) {
 	m_editor_entered = true;
 	m_project = project;
 	m_project_manager->open(m_project);
+	Aquila::Assets::AssetLibrary::get()->set_import_directory(std::string(SharedConstants::PROJECT_IMPORTED_DIR));
 	if (m_project_launcher) {
 		m_project_launcher->close();
 	}
@@ -212,11 +211,7 @@ void EditorModule::enter_editor(const ProjectInfo &project) {
 		new_empty_scene();
 	}
 
-	const Usize preloading =
-		Aquila::Graphics::MaterialAssets::get()->preload_textures(std::string{ SharedConstants::PROJECT_CONTENT_DIR });
-	AQUILA_LOG_INFO("EditorModule: loading {} textures in the background ({} for the scene)",
-					Aquila::Graphics::TextureLibrary::get()->get_loading_count(),
-					Aquila::Graphics::TextureLibrary::get()->get_loading_count() - preloading);
+	Aquila::Assets::AssetLibrary::get()->import_folder(std::string(SharedConstants::PROJECT_CONTENT_DIR));
 }
 
 void EditorModule::on_detach() {
@@ -286,6 +281,10 @@ void EditorModule::on_pre_render(F32 delta_time) {
 		}
 	}
 
+	if (m_shell != nullptr) {
+		const Aquila::Assets::AssetLibrary &library = *Aquila::Assets::AssetLibrary::get();
+		m_shell->update_loading(LoadingState{ .roots = library.get_loading(), .folder = library.get_folder_import() });
+	}
 	if (m_shell != nullptr && m_shell->is_status_visible()) {
 		const bool has_selection = m_outlined_entity.is_valid() && m_outlined_entity.exists();
 		m_shell->update_status(m_statistics.collect(m_engine->get_scene(), m_outlined_entity),
@@ -323,6 +322,12 @@ void EditorModule::on_event(Events::Event &event) {
 		return;
 	}
 	const bool from_main = event.get_source() == m_engine->get_window_host().get_main_window();
+	const bool release = event.get_type_index() == typeid(Events::MouseButtonReleasedEvent) ||
+		event.get_type_index() == typeid(Events::KeyReleasedEvent);
+	if (m_shell != nullptr && m_shell->is_loading() && (event.get_category() & Events::EventCategory::Input) &&
+		!release) {
+		return;
+	}
 	const bool to_game = from_main && route_to_game(event);
 	const bool game_keys = to_game && (event.get_category() & Events::EventCategory::Keyboard);
 

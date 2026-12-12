@@ -31,6 +31,10 @@ class EditorShell final : public Aquila::UI::Core::Behaviour {
 	void set_status_visible(bool visible) { m_status.set_visible(visible); }
 	[[nodiscard]] bool is_status_visible() const { return m_status.is_visible(); }
 	void update_status(const Aquila::SceneManagement::SceneStatistics &statistics, const std::string &selected_name);
+	/// Every frame: the status bar's loading item and the loading box.
+	void update_loading(const LoadingState &loading);
+	/// The loading box is up: the editor takes no input.
+	[[nodiscard]] bool is_loading() const { return m_loading_box.is_visible(); }
 
   private:
 	void add_window_entries();
@@ -45,6 +49,7 @@ class EditorShell final : public Aquila::UI::Core::Behaviour {
 	Aquila::UI::Core::PopupMenu *m_menu = nullptr;
 	std::vector<Aquila::UI::Core::View *> m_tinted;
 	StatusBar m_status;
+	LoadingBox m_loading_box;
 };
 
 }

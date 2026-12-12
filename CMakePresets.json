@@ -256,7 +256,7 @@
         {
             "name": "engine-tsan",
             "configurePreset": "engine-tsan",
-            "targets": ["FoundationTests", "PlatformTests", "SceneTests", "ScriptingTests", "PlayerTests"]
+            "targets": ["FoundationTests", "PlatformTests", "AssetsTests", "SceneTests", "ScriptingTests", "PlayerTests"]
         },
         {
             "name": "editor-coverage",

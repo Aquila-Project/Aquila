@@ -27,4 +27,13 @@ TEST_SUITE("StringUtils") {
 		replace_all(empty_pattern, "", "x");
 		CHECK(empty_pattern == "abc");
 	}
+
+	TEST_CASE("percent_decode turns %XX into its byte and leaves broken escapes alone") {
+		CHECK(percent_decode("brick%20wall.png") == "brick wall.png");
+		CHECK(percent_decode("%2Fa%2fb") == "/a/b");
+		CHECK(percent_decode("100%") == "100%");
+		CHECK(percent_decode("%2") == "%2");
+		CHECK(percent_decode("%zz") == "%zz");
+		CHECK(percent_decode("") == "");
+	}
 }

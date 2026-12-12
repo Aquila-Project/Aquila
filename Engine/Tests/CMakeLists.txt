@@ -1,4 +1,5 @@
 add_subdirectory(Platform)
+add_subdirectory(Assets)
 add_subdirectory(Foundation)
 add_subdirectory(RHI)
 add_subdirectory(UI)

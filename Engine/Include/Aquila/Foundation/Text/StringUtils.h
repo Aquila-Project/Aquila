@@ -115,6 +115,23 @@ inline void replace_all(std::string &text, std::string_view from, std::string_vi
 	return out;
 }
 
+/// "%20" becomes a space, like in URIs. A '%' without two hex digits after it stays as it is.
+[[nodiscard]] inline std::string percent_decode(std::string_view text) {
+	std::string out;
+	out.reserve(text.size());
+	for (Usize i = 0; i < text.size(); ++i) {
+		const char *digits = text.data() + i + 1;
+		Uint32 value = 0;
+		if (text[i] == '%' && i + 2 < text.size() && std::from_chars(digits, digits + 2, value, 16).ptr == digits + 2) {
+			out.push_back(static_cast<char>(value));
+			i += 2;
+		} else {
+			out.push_back(text[i]);
+		}
+	}
+	return out;
+}
+
 /// 1234567 becomes "1,234,567".
 inline std::string with_separators(Uint64 value) {
 	std::string digits = std::to_string(value);

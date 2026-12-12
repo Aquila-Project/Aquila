@@ -13,6 +13,10 @@ constexpr std::string_view PROJECT_CONTENT_DIR = "/project/Content";
 /// Scene files of the open project, the project file lists them relative to the project root.
 constexpr std::string_view PROJECT_SCENES_FOLDER = "Scenes";
 constexpr std::string_view PROJECT_SCENES_DIR = "/project/Scenes";
+/// The open project's import cache (AssetLibrary::set_import_directory). Deleting it only costs a re-import, it never
+/// goes into git or a game build.
+constexpr std::string_view PROJECT_IMPORTED_FOLDER = "Imported";
+constexpr std::string_view PROJECT_IMPORTED_DIR = "/project/Imported";
 
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 

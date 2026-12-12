@@ -1,6 +1,5 @@
 #include "Aquila/Rendering/Systems/OutlineSystem.h"
 #include "Aquila/Foundation/EnginePaths.h"
-#include "Aquila/Scene/Visibility.h"
 
 #include "Aquila/Foundation/Macros.h"
 #include "Aquila/Foundation/SharedConstants.h"
@@ -12,9 +11,7 @@
 #include "Aquila/Rendering/FrameContext.h"
 #include "Aquila/Rendering/SceneFrameData.h"
 #include "Aquila/Scene/Scene.h"
-#include "Aquila/Scene/Components/MeshComponent.h"
 #include "Aquila/Scene/Components/OutlineComponent.h"
-#include "Aquila/Scene/Components/TransformComponent.h"
 
 namespace Aquila::Rendering {
 
@@ -160,26 +157,16 @@ void OutlineSystem::add_passes(RG::RenderGraph &graph, FrameContext &ctx) {
 	std::vector<DrawCall> draw_calls;
 	Option<OutlineComponent> style;
 
-	auto view = ctx.scene->get_registry().view<OutlineComponent, TransformComponent, MeshComponent>();
-	for (auto entity : view) {
-		if (!SceneManagement::is_visible_in_hierarchy(ctx.scene->get_registry(), entity)) {
+	const auto &registry = ctx.scene->get_registry();
+	for (const MeshDraw &draw : ctx.frame_data->get_meshes()) {
+		const auto *outline = registry.try_get<OutlineComponent>(draw.entity);
+		if (outline == nullptr || !draw.gpu_mesh) {
 			continue;
 		}
-		auto &mesh = view.get<MeshComponent>(entity);
-		if (!mesh.is_valid()) {
-			continue;
-		}
-
-		auto gpu_mesh = get_or_upload_mesh(mesh.data);
-		if (!gpu_mesh) {
-			continue;
-		}
-
 		if (!style) {
-			style = view.get<OutlineComponent>(entity);
+			style = *outline;
 		}
-		draw_calls.push_back(
-			{ .gpu_mesh = gpu_mesh, .model = view.get<TransformComponent>(entity).get_world_matrix() });
+		draw_calls.push_back({ .gpu_mesh = draw.gpu_mesh, .model = draw.model });
 	}
 
 	if (draw_calls.empty()) {

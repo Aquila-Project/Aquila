@@ -115,7 +115,16 @@ BuildResult run_build(const BuildPlan &plan, const BuildProgressCallback &on_pro
 				return result;
 			}
 			fs::create_directories(step.target, ec);
-			fs::copy(step.source, step.target, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+			for (const fs::directory_entry &entry : fs::directory_iterator(step.source, ec)) {
+				const std::string name = entry.path().filename().string();
+				if (std::ranges::find(step.skip, name) == step.skip.end()) {
+					fs::copy(entry.path(), fs::path(step.target) / name,
+							 fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+				}
+				if (ec) {
+					break;
+				}
+			}
 			if (ec) {
 				std::string err = "Step failed [CopyDirectory]: " + ec.message();
 				AQUILA_LOG_ERROR("{}", err);

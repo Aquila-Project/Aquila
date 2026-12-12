@@ -1,6 +1,7 @@
 #ifndef AQUILA_EDITOR_CORE_ASSET_THUMBNAILS_H
 #define AQUILA_EDITOR_CORE_ASSET_THUMBNAILS_H
 
+#include "Aquila/Assets/AssetKey.h"
 #include "Aquila/Foundation/Defines.h"
 #include "Aquila/Foundation/PrimitiveTypes.h"
 #include "Aquila/Foundation/Signal.h"
@@ -84,9 +85,8 @@ class AssetThumbnails {
 	Ref<Inbox> m_inbox = std::make_shared<Inbox>();
 	Uint64 m_generation = 0;
 	std::vector<Pending> m_queue;
-	Signal<void(const std::string &)>::Connection m_material_connection;
-	Signal<void(const std::string &)>::Connection m_texture_connection;
-	Signal<void(const std::string &)>::Connection m_loaded_connection;
+	Signal<void(const Aquila::Assets::AssetKey &)>::Connection m_ready_connection;
+	Signal<void(const Aquila::Assets::AssetKey &)>::Connection m_changed_connection;
 };
 
 }

@@ -27,6 +27,7 @@ target_link_libraries(${MODULE_NAME}
     PUBLIC
     Foundation
     Platform
+    Assets
     RHI
     GFX
     PRIVATE

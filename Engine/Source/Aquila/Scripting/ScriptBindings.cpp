@@ -11,6 +11,7 @@
 #include "Aquila/Scene/ComponentRegistry.h"
 #include "Aquila/Scene/Components/CameraComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"
+#include "Aquila/Scene/Components/ModelComponent.h"
 #include "Aquila/Scene/Components/MetadataComponent.h"
 #include "Aquila/Scene/Components/SceneNodeComponent.h"
 #include "Aquila/Scene/Components/ScriptComponent.h"
@@ -791,22 +792,21 @@ Option<RaycastHit> raycast(ScriptEnvironment &environment, Vec3 origin, Vec3 dir
 
 	Option<RaycastHit> nearest;
 	F32 best = max_distance;
-	for (auto [handle, mesh] : registry.view<SceneManagement::Components::MeshComponent>().each()) {
-		if (!mesh.data || !SceneManagement::is_visible_in_hierarchy(registry, handle)) {
-			continue;
+	const auto skipped = [&](entt::entity handle) {
+		if (!SceneManagement::is_visible_in_hierarchy(registry, handle)) {
+			return true;
 		}
 		const SceneManagement::Entity entity(handle, &scene);
-		if (ignored.is_valid() && (entity == ignored || entities.is_descendant(ignored, entity))) {
-			continue;
-		}
-		const Mat4 to_local = Math::inverse(world_matrix(entity));
-		const Graphics::Resources::MeshSurface &surface = mesh.data->get_surface();
+		return ignored.is_valid() && (entity == ignored || entities.is_descendant(ignored, entity));
+	};
+	const auto test = [&](entt::entity handle, const Mat4 &world, const Graphics::Resources::MeshSurface &surface) {
+		const Mat4 to_local = Math::inverse(world);
 		Vec3 local_normal(0.F);
 		const Option<F32> entry =
 			box_entry(Vec3(to_local * Vec4(origin, 1.F)), Vec3(to_local * Vec4(heading, 0.F)),
 					  surface.center - surface.half_size, surface.center + surface.half_size, local_normal);
 		if (!entry || *entry > best) {
-			continue;
+			return;
 		}
 		best = *entry;
 		nearest = RaycastHit{
@@ -815,6 +815,23 @@ Option<RaycastHit> raycast(ScriptEnvironment &environment, Vec3 origin, Vec3 dir
 			.normal = Math::normalize(Mat3(Math::transpose(to_local)) * local_normal),
 			.distance = *entry,
 		};
+	};
+
+	for (auto [handle, mesh] : registry.view<SceneManagement::Components::MeshComponent>().each()) {
+		const Ref<Graphics::Resources::Mesh> loaded = mesh.mesh.get();
+		if (loaded && !skipped(handle)) {
+			test(handle, world_matrix(SceneManagement::Entity(handle, &scene)), loaded->get_surface());
+		}
+	}
+	for (auto [handle, component] : registry.view<SceneManagement::Components::ModelComponent>().each()) {
+		const Ref<Graphics::Resources::Model> model = component.model.get();
+		if (!model || !Assets::AssetLibrary::get()->is_complete(component.model.get_key()) || skipped(handle)) {
+			continue;
+		}
+		const Mat4 world = world_matrix(SceneManagement::Entity(handle, &scene));
+		for (const Graphics::Resources::ModelInstance &instance : model->instances) {
+			test(handle, world * instance.transform, model->parts[instance.part].mesh->get_surface());
+		}
 	}
 	return nearest;
 }

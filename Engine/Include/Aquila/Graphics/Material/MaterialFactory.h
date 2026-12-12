@@ -56,6 +56,9 @@ class MaterialFactory : public Foundation::Singleton<MaterialFactory> {
 	/// @note A shader that didn't compile isn't compiled again until its sources change (retry_failed()), so asking
 	/// for it every frame is cheap and logs the error once.
 	Ref<Material> create(GFX::GfxContext &ctx, const MaterialData &data);
+	/// create(), but when `data.shader` doesn't compile it draws with the standard shader and keeps `data`, so fixing
+	/// the shader and reloading brings it back. Null only when the standard shader doesn't compile either.
+	Ref<Material> create_with_fallback(GFX::GfxContext &ctx, const MaterialData &data);
 	/// The low level version: `shader_path` is what to compile (resolve_shader_path), `info` the render state.
 	/// Null when the shader doesn't compile.
 	Ref<Material> create(GFX::GfxContext &ctx, const std::string &shader_path, MaterialCreateInfo info);
@@ -68,6 +71,9 @@ class MaterialFactory : public Foundation::Singleton<MaterialFactory> {
 	void retry_failed(GFX::GfxContext &ctx);
 	/// Goes up every time a failed shader compiles, so caches holding null materials know to ask again.
 	[[nodiscard]] Uint64 get_revision() const { return m_revision; }
+
+	/// Made on first use, they live as long as the factory.
+	GFX::GfxTexture &get_default_texture(GFX::GfxContext &ctx, DefaultTexture kind);
 
 	/// The render state a domain draws with, for `data`'s blend mode and double sided.
 	[[nodiscard]] static MaterialCreateInfo create_info_for(Shader::ShaderDomain domain, const MaterialData &data);
@@ -118,6 +124,7 @@ class MaterialFactory : public Foundation::Singleton<MaterialFactory> {
 	std::unordered_map<std::string, Failure> m_failures;
 	Uint64 m_revision = 0;
 	GFX::GfxDescriptorSetLayout *m_scene_layout = nullptr;
+	std::array<Ref<GFX::GfxTexture>, 4> m_default_textures;
 
 	Ref<GFX::GfxPipeline> build_pipeline(GFX::GfxContext &ctx, Shader::ShaderProgram &program,
 										 const MaterialCreateInfo &info);

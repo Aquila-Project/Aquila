@@ -141,6 +141,15 @@ void GfxContext::copy_buffer(GfxBuffer &src, GfxBuffer &dst, Uint64 size, Uint64
 	});
 }
 
+void GfxContext::copy_buffers(std::span<const BufferCopy> copies) {
+	execute_immediate(RHI::CommandListType::Transfer, [&](GfxCommandList &cmd) {
+		for (const BufferCopy &copy : copies) {
+			m_device->copy_buffer(cmd.get_rhi(), copy.src.get_rhi(), copy.dst.get_rhi(), copy.size, copy.src_offset,
+								  copy.dst_offset);
+		}
+	});
+}
+
 void GfxContext::wait_idle() {
 	m_device->wait_idle();
 }

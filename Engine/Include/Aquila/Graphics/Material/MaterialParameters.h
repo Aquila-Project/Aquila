@@ -1,9 +1,12 @@
 #pragma once
 #include "Aquila/Foundation/PrimitiveTypes.h"
 #include "Aquila/GFX/GfxTexture.h"
-#include "Aquila/Graphics/Texture/TextureLibrary.h"
 
 namespace Aquila::Graphics {
+
+/// 1x1 textures bound to texture parameters nobody set: white for colors and masks, a flat normal for normal maps.
+/// Gray and Black stand in for color and emission maps that are still loading.
+enum class DefaultTexture : Uint8 { White, Black, FlatNormal, Gray };
 
 // Typed enum for all parameter kinds a material can hold.
 enum class ParameterType : Uint8 { Float, Int, Bool, Vec2, Vec3, Vec4, Texture2D, Color };

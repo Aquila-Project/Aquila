@@ -1,6 +1,7 @@
 #ifndef AQUILA_MESH_H
 #define AQUILA_MESH_H
 
+#include "Aquila/Foundation/Math/Geometry/AABB.h"
 #include "Aquila/RHI/Vertex.h"
 #include "Aquila/RHI/GPUMesh.h"
 #include "Aquila/Graphics/Resources/MeshSource.h"
@@ -22,6 +23,15 @@ struct MeshSurface {
 	/// Half the bounding box's size, so the box is center +- half_size.
 	Vec3 half_size = Vec3(0.F);
 	Vec3 axis_area = Vec3(0.F);
+	/// Vertices at different places: a vertex split at a UV or normal seam counts once, like Blender's count.
+	Uint32 positions = 0;
+
+	[[nodiscard]] Math::Geometry::AABB::AABB get_bounds() const {
+		return { .min = center - half_size, .max = center + half_size };
+	}
+	/// Goes over every triangle, slow for big meshes in Debug: imported meshes are measured once and cached.
+	[[nodiscard]] static MeshSurface measure(const std::vector<RHI::Vertex> &vertices,
+											 const std::vector<Uint32> &indices);
 
 	[[nodiscard]] F32 get_area() const { return axis_area.x + axis_area.y + axis_area.z; }
 	/// Area after scaling by `scale` (a transform's per-axis scale). Exact for uniform scales and for faces lined up
@@ -32,7 +42,7 @@ struct MeshSurface {
 };
 
 /// CPU side mesh data. Every change bumps get_revision(), so whoever owns the GPU copy knows to re-upload.
-/// Meshes from MeshLibrary are shared between entities: don't edit them in place, load another source instead.
+/// Meshes from AssetLibrary are shared between entities: don't edit them in place, load another source instead.
 class Mesh {
   public:
 	explicit Mesh(std::string debug_name);
@@ -42,6 +52,8 @@ class Mesh {
 
 	/// `source` is what scenes save for this mesh, leave it None for meshes made in code.
 	void set_data(MeshData data, MeshSource source = {});
+	/// set_data() with the surface measured earlier (an imported mesh read back from the Imported folder).
+	void set_data(MeshData data, MeshSource source, const MeshSurface &surface);
 
 	/// Points into this mesh, use it before the mesh changes or dies.
 	[[nodiscard]] RHI::GPUMeshDesc to_gpu_desc() const {

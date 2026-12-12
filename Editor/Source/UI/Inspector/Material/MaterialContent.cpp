@@ -2,7 +2,10 @@
 
 #include "Aquila/Foundation/SharedConstants.h"
 #include "Aquila/Foundation/Text/StringUtils.h"
-#include "Aquila/Graphics/Material/MaterialAssets.h"
+#include "Aquila/Assets/AssetLibrary.h"
+#include "Aquila/Graphics/Assets/GraphicsAssets.h"
+#include "Aquila/Graphics/Material/MaterialAssetEditing.h"
+#include "Aquila/Graphics/Material/MaterialFactory.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Scene/Components/MaterialComponent.h"
 #include "Aquila/Scene/DefaultScenes.h"
@@ -14,7 +17,6 @@
 
 namespace Editor {
 
-using Aquila::Graphics::MaterialAssets;
 using Aquila::Platform::Filesystem::VirtualFileSystem;
 using Aquila::SceneManagement::Entity;
 using Aquila::SceneManagement::Components::MaterialComponent;
@@ -56,6 +58,10 @@ void MaterialContent::show_material() {
 		return;
 	}
 	Aquila::GFX::GfxContext &gfx = m_context.engine().get_context();
+	if (component->uses_asset()) {
+		std::ignore = Aquila::Assets::AssetLibrary::get()->load_now<Aquila::Graphics::Material>(
+			Aquila::Graphics::material_key(component->asset));
+	}
 	Aquila::SceneManagement::ensure_material(*component, gfx);
 
 	const bool shared = component->uses_asset();
@@ -71,11 +77,11 @@ void MaterialContent::show_material() {
 			return;
 		}
 		if (target->uses_asset()) {
-			target->material = MaterialAssets::get()->edit(gfx, target->asset, data, needs_rebuild);
+			target->material = Aquila::Graphics::edit_material_asset(gfx, target->asset, data);
 		} else {
 			target->embedded = data;
 			if (needs_rebuild) {
-				target->material = MaterialAssets::get()->create(gfx, data);
+				target->material = Aquila::Graphics::MaterialFactory::get()->create_with_fallback(gfx, data);
 			}
 		}
 		if (needs_rebuild) {

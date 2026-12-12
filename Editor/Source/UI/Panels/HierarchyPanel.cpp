@@ -245,6 +245,12 @@ void HierarchyPanel::set_entity_icons(const EntityIcons &icons) {
 	}
 }
 
+void HierarchyPanel::set_asset_filter(Delegate<bool(Entity, const UI::Core::AssetPayload &)> filter) {
+	if (m_tree_view != nullptr) {
+		m_tree_view->set_asset_filter(std::move(filter));
+	}
+}
+
 void HierarchyPanel::set_tree_icons(Aquila::GFX::GfxTexture *collapsed, Aquila::GFX::GfxTexture *expanded) {
 	if (m_tree_view != nullptr) {
 		m_tree_view->set_expand_icons(collapsed, expanded);

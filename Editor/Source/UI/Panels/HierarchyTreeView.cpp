@@ -133,6 +133,13 @@ void HierarchyTreeView::apply_filter(const std::string &query) {
 }
 
 void HierarchyTreeView::on_drop(DragState &state) {
+	if (const auto *asset = std::any_cast<AssetPayload>(&state.payload)) {
+		if (accepts_asset({}, *asset)) {
+			on_asset_dropped({}, *asset);
+		}
+		return;
+	}
+
 	const auto *dragged = std::any_cast<Entity>(&state.payload);
 	if (dragged == nullptr) {
 		return;
