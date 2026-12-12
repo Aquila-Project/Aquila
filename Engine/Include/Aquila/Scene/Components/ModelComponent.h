@@ -3,7 +3,7 @@
 
 #include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Graphics/Assets/GraphicsAssets.h"
-#include "Aquila/Graphics/Resources/MeshImporter.h"
+#include "Aquila/Graphics/Resources/Model/Model.h"
 
 namespace Aquila::SceneManagement::Components {
 

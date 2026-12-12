@@ -6,8 +6,6 @@
 #include "Aquila/Graphics/Resources/Mesh.h"
 #include "Aquila/Graphics/Resources/MeshImporter.h"
 #include "../Support/TestAssetLibrary.h"
-#include "Aquila/Graphics/Resources/MeshImporter.h"
-#include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 #include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 #include "Aquila/Platform/Filesystem/NativeFileSystem.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
@@ -374,6 +372,18 @@ TEST_SUITE("Mesh importer") {
 						"vn 0 0 1\n"
 						"f 1/1/1 2/2/1 3/3/1 4/4/1\n");
 		check_front_quad(import_mesh(scene_dir() + "/quad.obj"));
+	}
+
+	TEST_CASE("an OBJ line next to a face is dropped") {
+		write_test_file("line.obj",
+						"v -1 -1 0\nv 1 -1 0\nv 1 1 0\nv -1 1 0\n"
+						"vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+						"vn 0 0 1\n"
+						"f 1/1/1 2/2/1 3/3/1 4/4/1\n"
+						"l 1 3\n");
+		const Option<MeshData> data = import_mesh(scene_dir() + "/line.obj");
+		REQUIRE(data.has_value());
+		CHECK(data->indices.size() == 6);
 	}
 
 	TEST_CASE("a glTF quad with its own tangents comes in upright and not mirrored") {

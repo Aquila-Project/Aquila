@@ -18,6 +18,11 @@ constexpr std::string_view PROJECT_SCENES_DIR = "/project/Scenes";
 constexpr std::string_view PROJECT_IMPORTED_FOLDER = "Imported";
 constexpr std::string_view PROJECT_IMPORTED_DIR = "/project/Imported";
 
+constexpr F32 IMPORTED_EMISSIVE_NITS = 500.F;
+constexpr F32 IMPORTED_EMISSIVE_BLACK = 0.01F;
+
+constexpr Int64 MODEL_IMPORT_FULL_PROCESSING_LIMIT = Int64{ 5 } * 1024 * 1024;
+
 constexpr int MAX_FRAMES_IN_FLIGHT = 2;
 
 constexpr F64 FIXED_TIMESTEP = 1.0 / 60.0;

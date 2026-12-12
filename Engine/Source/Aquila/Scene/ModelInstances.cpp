@@ -3,7 +3,7 @@
 #include "Aquila/Foundation/Text/StringUtils.h"
 #include "Aquila/Assets/AssetLibrary.h"
 #include "Aquila/Graphics/Assets/GraphicsAssets.h"
-#include "Aquila/Graphics/Resources/MeshImporter.h"
+#include "Aquila/Graphics/Resources/Model/Model.h"
 #include "Aquila/Platform/Filesystem/VirtualFileSystem.h"
 #include "Aquila/Scene/Components/MaterialComponent.h"
 #include "Aquila/Scene/Components/MeshComponent.h"

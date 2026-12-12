@@ -6,6 +6,7 @@
 #include "Aquila/Foundation/Serialization/BinaryWriter.h"
 #include "Aquila/Graphics/Assets/GraphicsAssets.h"
 #include "Aquila/Graphics/Resources/MeshImporter.h"
+#include "Aquila/Graphics/Resources/ModelFile/DefaultModelReader.h"
 #include "Aquila/Graphics/Resources/ProceduralMeshes.h"
 
 namespace Aquila::Graphics {
@@ -177,8 +178,8 @@ Option<Uint32> part_index(const Assets::AssetKey &key) {
 Assets::AssetType model_asset_type() {
 	return {
 		.id = std::string(MODEL_ASSET),
-		.version = 4,
-		.extensions = { ".gltf", ".glb", ".obj", ".fbx" },
+		.version = 5,
+		.extensions = Resources::default_model_reader().get_extensions(),
 		.default_variant = {},
 		.label = "Models",
 		.import = [](const Assets::AssetKey &key,
@@ -227,7 +228,7 @@ Assets::AssetType model_part_asset_type() {
 Assets::AssetType mesh_asset_type() {
 	return {
 		.id = std::string(MESH_ASSET),
-		.version = 3,
+		.version = 4,
 		.extensions = {},
 		.default_variant = {},
 		.label = {},

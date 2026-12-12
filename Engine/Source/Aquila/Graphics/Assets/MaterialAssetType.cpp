@@ -4,7 +4,7 @@
 #include "Aquila/Graphics/Assets/GraphicsAssets.h"
 #include "Aquila/Graphics/Material/MaterialAssetEditing.h"
 #include "Aquila/Graphics/Material/MaterialFactory.h"
-#include "Aquila/Graphics/Resources/MeshImporter.h"
+#include "Aquila/Graphics/Resources/Model/Model.h"
 
 namespace Aquila::Graphics {
 
