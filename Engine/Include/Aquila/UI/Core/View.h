@@ -328,7 +328,7 @@ class View {
 	StyleProperties m_style;
 	ComputedStyle m_computed_style;
 	Rect m_layout_rect;
-	Vec2 m_absolute_position;
+	Vec2 m_absolute_position{};
 	Vec2 m_layout_home{};
 	Vec2 m_layout_anim_offset{};
 	F32 m_scroll_target = 0.F;

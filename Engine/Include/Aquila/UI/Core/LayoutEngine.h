@@ -2,6 +2,8 @@
 
 #include "Aquila/UI/Core/View.h"
 
+struct Clay_ErrorData;
+
 namespace Aquila::UI::Core {
 
 class LayoutEngine {
@@ -26,6 +28,10 @@ class LayoutEngine {
 	[[nodiscard]] const std::vector<View *> &get_resized_nodes() const { return m_resized_nodes; }
 
   private:
+	/// Clay's error handler: logs each kind of error once per canvas and notes when Clay ran out of element ids.
+	static void on_clay_error(Clay_ErrorData error);
+
+	void run_passes(View *root, float delta_time);
 	void layout_pass(View *node);
 	void update_rects(View *node, Vec2 parent_clay_pos = {}, Vec2 accumulated_offset = {});
 	[[nodiscard]] std::vector<View *> flow_children(View *node) const;
@@ -43,6 +49,8 @@ class LayoutEngine {
 	std::vector<View *> m_scroll_views;
 	std::unordered_map<const View *, std::vector<Uint32>> m_wrap_lines;
 	std::unordered_map<const View *, Vec2> m_intrinsic_sizes;
+	bool m_clay_ids_ran_out = false;
+	Uint32 m_reported_clay_errors = 0;
 };
 
 } // namespace Aquila::UI::Core

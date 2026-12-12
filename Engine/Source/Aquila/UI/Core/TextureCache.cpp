@@ -179,7 +179,7 @@ GFX::GfxTexture *TextureCache::vector_at_size(GFX::GfxTexture *base, Uint32 widt
 }
 
 GFX::GfxTexture *TextureCache::resolve_for_size(GFX::GfxTexture *texture, Vec2 pixel_size) {
-	if (texture == nullptr || pixel_size.x < 1.F || pixel_size.y < 1.F) {
+	if (texture == nullptr || !(pixel_size.x >= 1.F && pixel_size.y >= 1.F)) {
 		return texture;
 	}
 	auto owner = vector_owners().find(texture);

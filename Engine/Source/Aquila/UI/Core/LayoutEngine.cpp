@@ -12,6 +12,8 @@
 
 namespace Aquila::UI::Core {
 
+static constexpr int32_t K_MAX_ELEMENTS = 16384;
+
 static Clay_LayoutAlignmentX justify_to_align_x(JustifyContent justify) {
 	switch (justify) {
 	case JustifyContent::Center:
@@ -239,11 +241,31 @@ static F32 place_scroll(View &node, Clay_ElementId id, F32 view_height) {
 	return offset;
 }
 
+void LayoutEngine::on_clay_error(Clay_ErrorData error) {
+	auto *engine = static_cast<LayoutEngine *>(error.userData);
+	if (engine == nullptr) {
+		return;
+	}
+	if (error.errorType == CLAY_ERROR_TYPE_HASH_MAP_CAPACITY_EXCEEDED) {
+		engine->m_clay_ids_ran_out = true;
+	}
+	const Uint32 bit = 1U << static_cast<Uint32>(error.errorType);
+	if ((engine->m_reported_clay_errors & bit) != 0) {
+		return;
+	}
+	engine->m_reported_clay_errors |= bit;
+	AQUILA_LOG_WARNING("LayoutEngine: {}",
+					   std::string_view(error.errorText.chars, static_cast<Usize>(error.errorText.length)));
+}
+
 LayoutEngine::LayoutEngine(Uint32 width, Uint32 height) : m_width(width), m_height(height) {
+	Clay_SetCurrentContext(nullptr);
+	Clay_SetMaxElementCount(K_MAX_ELEMENTS);
 	const Uint32 mem_size = Clay_MinMemorySize();
 	m_clay_memory.resize(mem_size);
 	const Clay_Arena arena = Clay_CreateArenaWithCapacityAndMemory(mem_size, m_clay_memory.data());
-	Clay_Context *ctx = Clay_Initialize(arena, { static_cast<F32>(width), static_cast<F32>(height) }, {});
+	Clay_Context *ctx = Clay_Initialize(arena, { static_cast<F32>(width), static_cast<F32>(height) },
+										{ .errorHandlerFunction = on_clay_error, .userData = this });
 	m_clay_ctx = ctx;
 	Clay_SetCurrentContext(ctx);
 	Clay_SetMeasureTextFunction(measure_clay_text, nullptr);
@@ -268,6 +290,14 @@ void LayoutEngine::run_layout(View *root, float delta_time) {
 	Clay_UpdateScrollContainers(false, {}, delta_time);
 	m_size_changed = false;
 	m_resized_nodes.clear();
+	run_passes(root, delta_time);
+	if (m_clay_ids_ran_out) {
+		run_passes(root, 0.F);
+	}
+}
+
+void LayoutEngine::run_passes(View *root, float delta_time) {
+	m_clay_ids_ran_out = false;
 	constexpr int K_MAX_WRAP_PASSES = 3;
 	for (int pass = 0; pass < K_MAX_WRAP_PASSES; ++pass) {
 		m_wrap_lines.clear();
