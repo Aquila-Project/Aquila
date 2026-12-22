@@ -1,4 +1,5 @@
 #include "Aquila/RHI/Vulkan/VulkanDevice.h"
+#include "Aquila/Foundation/PrimitiveTypes.h"
 #include "Aquila/RHI/Vulkan/VulkanQueryPool.h"
 #include "Aquila/RHI/Vulkan/VulkanDeletionQueue.h"
 #include "Aquila/Foundation/Profiler.h"
@@ -911,20 +912,40 @@ void VulkanDevice::create_instance() {
 	app_info.engineVersion = VK_MAKE_API_VERSION(0, AQUILA_VERSION_MAJOR, AQUILA_VERSION_MINOR, AQUILA_VERSION_PATCH);
 	app_info.apiVersion = VK_API_VERSION_1_4;
 
+	const auto extensions = get_required_extensions();
+
 	VkInstanceCreateInfo create_info{};
 	create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	create_info.pApplicationInfo = &app_info;
-
-	const auto extensions = get_required_extensions();
 	create_info.enabledExtensionCount = static_cast<Uint32>(extensions.size());
 	create_info.ppEnabledExtensionNames = extensions.data();
 
+	//////// SYNC2 SPECIFIC
+	VkValidationFeatureEnableEXT validation_features_enabled[] = {
+		VK_VALIDATION_FEATURE_ENABLE_GPU_ASSISTED_EXT,
+		VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT,
+		VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT,
+	};
+
+	VkValidationFeaturesEXT sync_validation_features{};
+	sync_validation_features.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
+	sync_validation_features.enabledValidationFeatureCount =
+		static_cast<Uint32>(std::size(validation_features_enabled));
+	sync_validation_features.pEnabledValidationFeatures = validation_features_enabled;
+	sync_validation_features.pNext = nullptr;
+	////////
+
 	VkDebugUtilsMessengerCreateInfoEXT debug_create_info{};
+	debug_create_info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+
 	if (enableValidationLayers) {
 		create_info.enabledLayerCount = static_cast<Uint32>(VALIDATION_LAYERS.size());
 		create_info.ppEnabledLayerNames = VALIDATION_LAYERS.data();
 		populate_debug_messenger_create_info(debug_create_info);
 		create_info.pNext = &debug_create_info;
+
+		//chain sync specific validation features
+		debug_create_info.pNext = &sync_validation_features;
 	} else {
 		create_info.enabledLayerCount = 0;
 		create_info.pNext = nullptr;
@@ -1024,6 +1045,21 @@ void VulkanDevice::create_logical_device() {
 	dynamic_rendering_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES;
 	dynamic_rendering_features.dynamicRendering = VK_TRUE;
 
+	VkPhysicalDeviceSynchronization2Features synchronization2_features{};
+	synchronization2_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES;
+	synchronization2_features.synchronization2 = VK_TRUE;
+
+	VkPhysicalDeviceShaderDrawParametersFeatures shader_draw_parameters_features{};
+	shader_draw_parameters_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES;
+	shader_draw_parameters_features.shaderDrawParameters = VK_TRUE;
+
+	// Chain features together
+	VkPhysicalDeviceVulkan14Features vulkan14_features{};
+	vulkan14_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES;
+	vulkan14_features.pNext = &dynamic_rendering_features;
+	dynamic_rendering_features.pNext = &synchronization2_features;
+	synchronization2_features.pNext = &shader_draw_parameters_features;
+
 	VkPhysicalDeviceFeatures device_features{};
 	device_features.samplerAnisotropy = VK_TRUE;
 	device_features.wideLines = VK_TRUE;
@@ -1032,14 +1068,9 @@ void VulkanDevice::create_logical_device() {
 	device_features.independentBlend = VK_TRUE;
 	device_features.sampleRateShading = VK_TRUE;
 
-	VkPhysicalDeviceVulkan11Features vulkan11_features{};
-	vulkan11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-	vulkan11_features.shaderDrawParameters = VK_TRUE;
-	vulkan11_features.pNext = &dynamic_rendering_features;
-
 	VkPhysicalDeviceFeatures2 device_features2{};
 	device_features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-	device_features2.pNext = &vulkan11_features;
+	device_features2.pNext = &vulkan14_features;
 	device_features2.features = device_features;
 
 	VkDeviceCreateInfo create_info{};

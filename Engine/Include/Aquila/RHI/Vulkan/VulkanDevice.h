@@ -385,9 +385,12 @@ class VulkanDevice final : public IRHIDevice {
 	Uint32 m_offscreen_frame_index = 0;
 
 	const std::vector<const char *> VALIDATION_LAYERS = { "VK_LAYER_KHRONOS_validation" };
-	const std::vector<const char *> DEVICE_EXTENSIONS = { VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-														  VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
-														  VK_KHR_MAINTENANCE1_EXTENSION_NAME };
+	const std::vector<const char *> DEVICE_EXTENSIONS = {
+		VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+		VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME,
+		VK_KHR_MAINTENANCE_6_EXTENSION_NAME,
+		VK_KHR_SYNCHRONIZATION_2_EXTENSION_NAME,
+	};
 };
 
 } // namespace Aquila::RHI
