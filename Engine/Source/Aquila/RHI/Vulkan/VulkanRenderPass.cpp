@@ -71,7 +71,9 @@ void VulkanRenderPass::issue_pre_barriers(VulkanCommandList &cmd, const VulkanSw
 			VkImageLayout old_layout = (att.load_op == AttachmentLoadOp::Load)
 				? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 				: VK_IMAGE_LAYOUT_UNDEFINED;
-			VkAccessFlags src_access = (att.load_op == AttachmentLoadOp::Load) ? VK_ACCESS_SHADER_READ_BIT : 0;
+			VkAccessFlags src_access = (att.load_op == AttachmentLoadOp::Load)
+				? VK_ACCESS_SHADER_READ_BIT
+				: VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; // keeping it at 0 (flushing nothing) induces WAW hazard on UI MSAA attachment. this makes sure it flushes what it wrote
 
 			barriers.push_back(make_barrier(
 				vk_tex.get_image(), VK_IMAGE_ASPECT_COLOR_BIT, old_layout, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
