@@ -32,18 +32,15 @@ class VulkanCommandList final : public IRHICommandList {
 	void transition_texture(IRHITexture &texture, ResourceState old_state, ResourceState new_state) override;
 	void transition_buffer(IRHIBuffer &buffer, ResourceState old_state, ResourceState new_state) override;
 
-	// IRHICommandList
 	void bind_pipeline(IRHIPipeline &pipeline) override;
 	void set_viewport(float x, float y, float width, float height, float min_depth, float max_depth) override;
 	void set_scissor(Int32 x, Int32 y, Uint32 width, Uint32 height) override;
 
-	// IRHICommandList
 	void bind_descriptor_set(Uint32 set, IRHIDescriptorSet &descriptor_set) override;
 	void push_constants(const void *data, Uint32 size, ShaderStageFlags stages, Uint32 offset) override;
 	void bind_vertex_buffer(IRHIBuffer &buffer, Uint32 binding, Uint64 offset) override;
 	void bind_index_buffer(IRHIBuffer &buffer, IndexFormat format, Uint64 offset) override;
 
-	// IRHICommandList
 	void draw(Uint32 vertex_count, Uint32 instance_count, Uint32 first_vertex, Uint32 first_instance) override;
 	void draw_indexed(Uint32 index_count, Uint32 instance_count, Uint32 first_index, Int32 vertex_offset,
 					  Uint32 first_instance) override;
@@ -58,7 +55,6 @@ class VulkanCommandList final : public IRHICommandList {
 
 	void dispatch(Uint32 x, Uint32 y, Uint32 z) override;
 
-	// IRHICommandList
 	void reset_queries(IRHIQueryPool &pool, Uint32 first, Uint32 count) override;
 	void write_timestamp(IRHIQueryPool &pool, Uint32 index) override;
 

@@ -308,34 +308,46 @@ void VulkanDevice::present_frame(IRHISwapchain &swapchain, Uint32 image_index, V
 
 	VkImageSubresourceRange range{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
 
-	VkImageMemoryBarrier to_clear{};
-	to_clear.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	VkImageMemoryBarrier2 to_clear{};
+	to_clear.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	to_clear.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+	to_clear.srcAccessMask = VK_ACCESS_2_NONE;
+	to_clear.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+	to_clear.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 	to_clear.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 	to_clear.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	to_clear.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	to_clear.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	to_clear.image = image;
 	to_clear.subresourceRange = range;
-	to_clear.srcAccessMask = 0;
-	to_clear.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr,
-						 1, &to_clear);
+
+	VkDependencyInfo clear_dependency{};
+	clear_dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	clear_dependency.imageMemoryBarrierCount = 1;
+	clear_dependency.pImageMemoryBarriers = &to_clear;
+	vkCmdPipelineBarrier2(cmd, &clear_dependency);
 
 	VkClearColorValue vk_clear{ .float32 = { clear_color.r, clear_color.g, clear_color.b, clear_color.a } };
 	vkCmdClearColorImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &vk_clear, 1, &range);
 
-	VkImageMemoryBarrier to_present{};
-	to_present.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	VkImageMemoryBarrier2 to_present{};
+	to_present.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	to_present.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+	to_present.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+	to_present.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
+	to_present.dstAccessMask = VK_ACCESS_2_NONE;
 	to_present.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	to_present.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 	to_present.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	to_present.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	to_present.image = image;
 	to_present.subresourceRange = range;
-	to_present.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	to_present.dstAccessMask = 0;
-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
-						 nullptr, 1, &to_present);
+
+	VkDependencyInfo present_dependency{};
+	present_dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	present_dependency.imageMemoryBarrierCount = 1;
+	present_dependency.pImageMemoryBarriers = &to_present;
+	vkCmdPipelineBarrier2(cmd, &present_dependency);
 
 	AQUILA_VULKAN_CHECK(vkEndCommandBuffer(cmd));
 

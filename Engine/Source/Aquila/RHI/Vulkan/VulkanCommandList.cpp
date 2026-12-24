@@ -14,22 +14,22 @@ namespace Aquila::RHI {
 
 namespace {
 
-struct VkTexBarrierInfo {
-	VkPipelineStageFlags stage = 0;
-	VkAccessFlags access = 0;
+struct VkTexBarrierInfo2 {
+	VkPipelineStageFlags2 stage = 0;
+	VkAccessFlags2 access = 0;
 	VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
-struct VkBufBarrierInfo {
-	VkPipelineStageFlags stage = 0;
-	VkAccessFlags access = 0;
+struct VkBufBarrierInfo2 {
+	VkPipelineStageFlags2 stage = 0;
+	VkAccessFlags2 access = 0;
 };
 
-static VkTexBarrierInfo tex_barrier_info(ResourceState state, bool is_depth) {
-	VkTexBarrierInfo out{};
+static VkTexBarrierInfo2 tex_barrier_info(ResourceState state, bool is_depth) {
+	VkTexBarrierInfo2 out{};
 
 	if (state == ResourceState::Undefined) {
-		out.stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		out.stage = VK_PIPELINE_STAGE_2_NONE;
 		out.access = 0;
 		out.layout = VK_IMAGE_LAYOUT_UNDEFINED;
 		return out;
@@ -39,13 +39,13 @@ static VkTexBarrierInfo tex_barrier_info(ResourceState state, bool is_depth) {
 	const auto has = [s](ResourceState bit) { return (s & static_cast<Uint16>(bit)) != 0; };
 
 	if (has(ResourceState::ColorAttachmentWrite)) {
-		out.stage |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		out.access |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		out.access |= VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
 		out.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 	}
 	if (has(ResourceState::ColorAttachmentRead)) {
-		out.stage |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-		out.access |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		out.access |= VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT;
 		if (out.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
 			out.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		}
@@ -53,21 +53,21 @@ static VkTexBarrierInfo tex_barrier_info(ResourceState state, bool is_depth) {
 
 	// Depth write takes precedence over depth read for layout selection
 	if (has(ResourceState::DepthStencilWrite)) {
-		out.stage |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-		out.access |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		out.access |= VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
 		out.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 	} else if (has(ResourceState::DepthStencilRead)) {
-		out.stage |= VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-		out.access |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		out.access |= VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
 		if (out.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
 			out.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 		}
 	}
 
 	if (has(ResourceState::ShaderRead)) {
-		out.stage |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-		out.access |= VK_ACCESS_SHADER_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+			VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		out.access |= VK_ACCESS_2_SHADER_READ_BIT;
 		if (out.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
 			out.layout =
 				is_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
@@ -76,47 +76,47 @@ static VkTexBarrierInfo tex_barrier_info(ResourceState state, bool is_depth) {
 
 	// Storage overrides layout to GENERAL regardless of other flags
 	if (has(ResourceState::StorageRead) || has(ResourceState::StorageWrite)) {
-		out.stage |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 		if (has(ResourceState::StorageRead)) {
-			out.access |= VK_ACCESS_SHADER_READ_BIT;
+			out.access |= VK_ACCESS_2_SHADER_READ_BIT;
 		}
 		if (has(ResourceState::StorageWrite)) {
-			out.access |= VK_ACCESS_SHADER_WRITE_BIT;
+			out.access |= VK_ACCESS_2_SHADER_WRITE_BIT;
 		}
 		out.layout = VK_IMAGE_LAYOUT_GENERAL;
 	}
 
 	if (has(ResourceState::TransferSrc)) {
-		out.stage |= VK_PIPELINE_STAGE_TRANSFER_BIT;
-		out.access |= VK_ACCESS_TRANSFER_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		out.access |= VK_ACCESS_2_TRANSFER_READ_BIT;
 		if (out.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
 			out.layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 		}
 	}
 	if (has(ResourceState::TransferDst)) {
-		out.stage |= VK_PIPELINE_STAGE_TRANSFER_BIT;
-		out.access |= VK_ACCESS_TRANSFER_WRITE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		out.access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
 		if (out.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
 			out.layout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 		}
 	}
 
 	if (has(ResourceState::Present)) {
-		out.stage |= VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_NONE;
 		out.layout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 	}
 
 	if (out.stage == 0) {
-		out.stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		out.stage = VK_PIPELINE_STAGE_2_NONE;
 	}
 	return out;
 }
 
-static VkBufBarrierInfo buf_barrier_info(ResourceState state) {
-	VkBufBarrierInfo out{};
+static VkBufBarrierInfo2 buf_barrier_info(ResourceState state) {
+	VkBufBarrierInfo2 out{};
 
 	if (state == ResourceState::Undefined) {
-		out.stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		out.stage = VK_PIPELINE_STAGE_2_NONE;
 		return out;
 	}
 
@@ -124,50 +124,50 @@ static VkBufBarrierInfo buf_barrier_info(ResourceState state) {
 	const auto has = [s](ResourceState bit) { return (s & static_cast<Uint16>(bit)) != 0; };
 
 	if (has(ResourceState::UniformRead)) {
-		out.stage |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-		out.access |= VK_ACCESS_UNIFORM_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+			VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		out.access |= VK_ACCESS_2_UNIFORM_READ_BIT;
 	}
 	if (has(ResourceState::ShaderRead)) {
-		out.stage |= VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
-			VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-		out.access |= VK_ACCESS_SHADER_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
+			VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		out.access |= VK_ACCESS_2_SHADER_READ_BIT;
 	}
 	if (has(ResourceState::StorageRead)) {
-		out.stage |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-		out.access |= VK_ACCESS_SHADER_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		out.access |= VK_ACCESS_2_SHADER_READ_BIT;
 	}
 	if (has(ResourceState::StorageWrite)) {
-		out.stage |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-		out.access |= VK_ACCESS_SHADER_WRITE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		out.access |= VK_ACCESS_2_SHADER_WRITE_BIT;
 	}
 	if (has(ResourceState::TransferSrc)) {
-		out.stage |= VK_PIPELINE_STAGE_TRANSFER_BIT;
-		out.access |= VK_ACCESS_TRANSFER_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		out.access |= VK_ACCESS_2_TRANSFER_READ_BIT;
 	}
 	if (has(ResourceState::TransferDst)) {
-		out.stage |= VK_PIPELINE_STAGE_TRANSFER_BIT;
-		out.access |= VK_ACCESS_TRANSFER_WRITE_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+		out.access |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
 	}
 	if (has(ResourceState::IndirectArgument)) {
-		out.stage |= VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
-		out.access |= VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+		out.access |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
 	}
 	if (has(ResourceState::IndexBuffer)) {
-		out.stage |= VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
-		out.access |= VK_ACCESS_INDEX_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+		out.access |= VK_ACCESS_2_INDEX_READ_BIT;
 	}
 	if (has(ResourceState::VertexBuffer)) {
-		out.stage |= VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
-		out.access |= VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+		out.access |= VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT;
 	}
 	if (has(ResourceState::HostRead)) {
-		out.stage |= VK_PIPELINE_STAGE_HOST_BIT;
-		out.access |= VK_ACCESS_HOST_READ_BIT;
+		out.stage |= VK_PIPELINE_STAGE_2_HOST_BIT;
+		out.access |= VK_ACCESS_2_HOST_READ_BIT;
 	}
 
 	if (out.stage == 0) {
-		out.stage = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+		out.stage = VK_PIPELINE_STAGE_2_NONE;
 	}
 	return out;
 }
@@ -238,22 +238,33 @@ void VulkanCommandList::transition_texture(IRHITexture &texture, ResourceState o
 	auto &vk_tex = static_cast<VulkanTexture &>(texture);
 	const bool depth = is_depth_format(vk_tex.get_format());
 
-	VkTexBarrierInfo src = tex_barrier_info(old_state, depth);
-	VkTexBarrierInfo dst = tex_barrier_info(new_state, depth);
+	VkTexBarrierInfo2 src = tex_barrier_info(old_state, depth);
+	VkTexBarrierInfo2 dst = tex_barrier_info(new_state, depth);
 
-	VkImageMemoryBarrier barrier{};
-	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+	VkImageMemoryBarrier2 barrier{};
+	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+
+	barrier.srcStageMask = src.stage;
 	barrier.srcAccessMask = src.access;
+
+	barrier.dstStageMask = dst.stage;
 	barrier.dstAccessMask = dst.access;
+
 	barrier.oldLayout = src.layout;
 	barrier.newLayout = dst.layout;
 	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	barrier.image = vk_tex.get_image();
-	barrier.subresourceRange = { to_vk_image_aspect(vk_tex.get_format()), 0, VK_REMAINING_MIP_LEVELS, 0,
-								 VK_REMAINING_ARRAY_LAYERS };
+	barrier.subresourceRange = {
+		to_vk_image_aspect(vk_tex.get_format()), 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS,
+	};
 
-	vkCmdPipelineBarrier(m_command_buffer, src.stage, dst.stage, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+	VkDependencyInfo dependency_info{};
+	dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dependency_info.imageMemoryBarrierCount = 1;
+	dependency_info.pImageMemoryBarriers = &barrier;
+
+	vkCmdPipelineBarrier2(m_command_buffer, &dependency_info);
 }
 
 void VulkanCommandList::transition_buffer(IRHIBuffer &buffer, ResourceState old_state, ResourceState new_state) {
@@ -263,12 +274,16 @@ void VulkanCommandList::transition_buffer(IRHIBuffer &buffer, ResourceState old_
 
 	auto &vk_buf = static_cast<VulkanBuffer &>(buffer);
 
-	VkBufBarrierInfo src = buf_barrier_info(old_state);
-	VkBufBarrierInfo dst = buf_barrier_info(new_state);
+	VkBufBarrierInfo2 src = buf_barrier_info(old_state);
+	VkBufBarrierInfo2 dst = buf_barrier_info(new_state);
 
-	VkBufferMemoryBarrier barrier{};
-	barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+	VkBufferMemoryBarrier2 barrier{};
+	barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2;
+
+	barrier.srcStageMask = src.stage;
 	barrier.srcAccessMask = src.access;
+
+	barrier.dstStageMask = dst.stage;
 	barrier.dstAccessMask = dst.access;
 	barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 	barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -276,7 +291,12 @@ void VulkanCommandList::transition_buffer(IRHIBuffer &buffer, ResourceState old_
 	barrier.offset = 0;
 	barrier.size = VK_WHOLE_SIZE;
 
-	vkCmdPipelineBarrier(m_command_buffer, src.stage, dst.stage, 0, 0, nullptr, 1, &barrier, 0, nullptr);
+	VkDependencyInfo dependency_info{};
+	dependency_info.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dependency_info.bufferMemoryBarrierCount = 1;
+	dependency_info.pBufferMemoryBarriers = &barrier;
+
+	vkCmdPipelineBarrier2(m_command_buffer, &dependency_info);
 }
 
 // Pipeline and state
@@ -419,7 +439,7 @@ void VulkanCommandList::reset_queries(IRHIQueryPool &pool, Uint32 first, Uint32 
 void VulkanCommandList::write_timestamp(IRHIQueryPool &pool, Uint32 index) {
 	const auto &vk_pool = static_cast<VulkanQueryPool &>(pool);
 	if (vk_pool.get_handle() != VK_NULL_HANDLE && index < vk_pool.get_count()) {
-		vkCmdWriteTimestamp(m_command_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk_pool.get_handle(), index);
+		vkCmdWriteTimestamp2(m_command_buffer, VK_PIPELINE_STAGE_2_NONE, vk_pool.get_handle(), index);
 	}
 }
 
